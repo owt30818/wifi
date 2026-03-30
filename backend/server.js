@@ -31,6 +31,9 @@ if (cluster.isMaster) {
     const app = express();
     const PORT = process.env.PORT || 3000;
 
+    // Trust proxy - needed for rate limiting behind reverse proxy
+    app.set('trust proxy', 1);
+
     // HTTP Compression
     app.use(compression());
 
@@ -58,7 +61,7 @@ if (cluster.isMaster) {
     // Rate Limiting for Auth endpoints
     const authLimiter = rateLimit({
         windowMs: 15 * 60 * 1000, // 15 minutes
-        max: 10, // 10 attempts per window
+        max: 30, // 30 attempts per window (increased from 10 for high traffic)
         message: { error: 'Too many login attempts. Please try again later.' },
         standardHeaders: true,
         legacyHeaders: false
@@ -67,8 +70,10 @@ if (cluster.isMaster) {
     // General API rate limiter
     const apiLimiter = rateLimit({
         windowMs: 1 * 60 * 1000, // 1 minute
-        max: 100, // 100 requests per minute
-        message: { error: 'Too many requests. Please slow down.' }
+        max: 500, // 500 requests per minute (increased from 100 for 500+ concurrent users)
+        message: { error: 'Too many requests. Please slow down.' },
+        standardHeaders: true,
+        legacyHeaders: false
     });
 
     app.use(express.json());

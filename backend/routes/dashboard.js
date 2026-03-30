@@ -28,25 +28,26 @@ router.get('/stats', verifyToken, isAdmin, async (req, res) => {
             db.execute('SELECT COUNT(*) as count FROM managed_devices'),
             db.execute("SELECT COUNT(*) as count FROM managed_devices WHERE status='blocked'"),
             db.execute('SELECT COUNT(*) as count FROM radacct WHERE acctstoptime IS NULL'),
-            db.execute('SELECT calledstationid FROM radacct WHERE acctstoptime IS NULL'),
-            db.execute('SELECT mac_address, name FROM access_points')
+            db.execute('SELECT nasipaddress FROM radacct WHERE acctstoptime IS NULL'),
+            db.execute('SELECT nas_ip_address, name FROM access_points')
         ]);
 
         const total = totalDevs[0].count;
         const blocked = blockedDevs[0].count;
         const online = onlineUsersRows.length > 0 ? onlineUsersRows[0].count : 0;
 
-        // AP Distribution aggregation in JS
+        // AP Distribution aggregation by NAS IP address
         const apMap = new Map();
         aps.forEach(ap => {
-            apMap.set(ap.mac_address.replace(/-/g, '').toUpperCase(), ap.name);
+            if (ap.nas_ip_address) {
+                apMap.set(ap.nas_ip_address, ap.name);
+            }
         });
 
         const dist = {};
         activeSessions.forEach(session => {
-            const raw = session.calledstationid.split(':')[0];
-            const cleanMac = raw.replace(/[^a-fA-F0-9]/g, '').toUpperCase();
-            const name = apMap.get(cleanMac) || 'Unknown AP';
+            const nasIp = session.nasipaddress;
+            const name = apMap.get(nasIp) || `Unknown AP (${nasIp})`;
             dist[name] = (dist[name] || 0) + 1;
         });
 
@@ -138,7 +139,7 @@ router.get('/online-users', verifyToken, isAdmin, async (req, res) => {
 
         // 2. Get Paginated & Sorted Data
         const dataQuery = `
-            SELECT 
+            SELECT
                 r.username,
                 r.callingstationid as mac_address,
                 r.calledstationid as ap_ssid,
@@ -151,7 +152,7 @@ router.get('/online-users', verifyToken, isAdmin, async (req, res) => {
                 d.group_name,
                 d.status
             FROM radacct r
-            LEFT JOIN access_points ap ON SUBSTRING_INDEX(r.calledstationid, ':', 1) COLLATE utf8mb4_unicode_ci = ap.mac_address
+            LEFT JOIN access_points ap ON r.nasipaddress = ap.nas_ip_address
             LEFT JOIN managed_devices d ON r.callingstationid COLLATE utf8mb4_unicode_ci = d.mac_address
             ${whereClause}
             ORDER BY ${finalSortKey} ${finalSortDir}

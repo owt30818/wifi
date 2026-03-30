@@ -6,67 +6,67 @@ const db = require('../db');
 const { verifyToken, isAdmin } = require('../middleware/auth');
 
 /**
- * GET /api/acess-points
+ * GET /api/access-points
  * List all APs with active client counts from radacct
- * Auto-registers unknown APs to database
+ * Auto-registers unknown APs based on NAS IP address (Site Name approach)
  */
 router.get('/', verifyToken, isAdmin, async (req, res) => {
     try {
         // 1. Get all known APs
         const [registeredAps] = await db.execute('SELECT * FROM access_points ORDER BY name');
 
-        // 2. Get unique AP MACs from ALL accounting records
-        // This ensures APs are registered even if no one is currently connected
-        const [allSessions] = await db.execute(`
-            SELECT calledstationid, 
-                   MAX(CASE WHEN acctstoptime IS NULL THEN 1 ELSE 0 END) as is_active,
-                   COUNT(CASE WHEN acctstoptime IS NULL THEN 1 END) as active_count
-            FROM radacct 
-            GROUP BY calledstationid
+        // 2. Get active sessions count per NAS IP address
+        const [activeSessions] = await db.execute(`
+            SELECT nasipaddress,
+                   COUNT(*) as active_count
+            FROM radacct
+            WHERE acctstoptime IS NULL
+            GROUP BY nasipaddress
         `);
 
-        // 3. Merge data
-        // Normalize MAC helper
-        const normalize = (mac) => mac ? mac.replace(/[^a-fA-F0-9]/g, '').toUpperCase() : '';
-
+        // 3. Create a map of NAS IP -> active client count
         const statsMap = {};
-        allSessions.forEach(row => {
-            const rawMac = row.calledstationid.split(':')[0];
-            const mac = normalize(rawMac);
-            if (mac) {
-                // If multiple SSIDs are used on the same AP, we aggregate the count
-                if (!statsMap[mac]) {
-                    statsMap[mac] = { active_clients: 0 };
-                }
-                statsMap[mac].active_clients += row.active_count || 0;
+        activeSessions.forEach(row => {
+            const nasIp = row.nasipaddress;
+            if (nasIp) {
+                statsMap[nasIp] = { active_clients: row.active_count || 0 };
             }
         });
 
+        // 4. Merge registered APs with active session counts
         const results = registeredAps.map(ap => ({
             ...ap,
-            active_clients: statsMap[normalize(ap.mac_address)]?.active_clients || 0
+            active_clients: (ap.nas_ip_address && statsMap[ap.nas_ip_address])
+                ? statsMap[ap.nas_ip_address].active_clients
+                : 0
         }));
 
-        // 4. Auto-register unknown APs (checking both historical and active)
-        const registeredMacs = new Set(registeredAps.map(ap => normalize(ap.mac_address)));
+        // 5. Auto-register unknown NAS IPs
+        const registeredIps = new Set(
+            registeredAps
+                .filter(ap => ap.nas_ip_address)
+                .map(ap => ap.nas_ip_address)
+        );
 
-        for (const [mac, stats] of Object.entries(statsMap)) {
-            if (!registeredMacs.has(mac)) {
-                // Format MAC to AA-BB-CC-DD-EE-FF
-                const formattedMac = mac.match(/.{1,2}/g).join('-');
-
+        for (const [nasIp, stats] of Object.entries(statsMap)) {
+            if (!registeredIps.has(nasIp) && stats.active_clients > 0) {
                 try {
-                    // Insert new AP with "Unknown AP" name
+                    // Create temporary name based on IP
+                    const ipParts = nasIp.split('.');
+                    const tempName = `Unknown AP (${ipParts[ipParts.length - 1]})`;
+
+                    // Insert new AP with NAS IP
                     const [insertResult] = await db.execute(
-                        'INSERT INTO access_points (mac_address, name, location) VALUES (?, ?, ?)',
-                        [formattedMac, 'Unknown AP', '']
+                        'INSERT INTO access_points (nas_ip_address, mac_address, name, location) VALUES (?, ?, ?, ?)',
+                        [nasIp, '', tempName, '']
                     );
 
-                    // Add to results with the new ID
+                    // Add to results
                     results.push({
                         id: insertResult.insertId,
-                        name: 'Unknown AP',
-                        mac_address: formattedMac,
+                        nas_ip_address: nasIp,
+                        mac_address: '',
+                        name: tempName,
                         location: '',
                         active_clients: stats.active_clients
                     });
@@ -90,22 +90,32 @@ router.get('/', verifyToken, isAdmin, async (req, res) => {
  * Register a new AP
  */
 router.post('/', verifyToken, isAdmin, async (req, res) => {
-    let { mac_address, name, location } = req.body;
-    if (!mac_address || !name) return res.status(400).json({ error: 'MAC and Name are required' });
+    let { nas_ip_address, mac_address, name, location } = req.body;
 
-    // Normalize MAC
-    const cleanMac = mac_address.replace(/[^a-fA-F0-9]/g, '').toUpperCase();
-    if (cleanMac.length !== 12) return res.status(400).json({ error: 'Invalid MAC format' });
-    const formattedMac = cleanMac.match(/.{1,2}/g).join('-');
+    if (!name) return res.status(400).json({ error: 'Name is required' });
+    if (!nas_ip_address && !mac_address) {
+        return res.status(400).json({ error: 'Either NAS IP address or MAC address is required' });
+    }
+
+    // Normalize MAC if provided
+    let formattedMac = '';
+    if (mac_address) {
+        const cleanMac = mac_address.replace(/[^a-fA-F0-9]/g, '').toUpperCase();
+        if (cleanMac.length !== 12) return res.status(400).json({ error: 'Invalid MAC format' });
+        formattedMac = cleanMac.match(/.{1,2}/g).join('-');
+    }
 
     try {
         await db.execute(
-            'INSERT INTO access_points (mac_address, name, location) VALUES (?, ?, ?)',
-            [formattedMac, name, location || '']
+            'INSERT INTO access_points (nas_ip_address, mac_address, name, location) VALUES (?, ?, ?, ?)',
+            [nas_ip_address || null, formattedMac, name, location || '']
         );
         res.status(201).json({ message: 'AP registered' });
     } catch (err) {
-        if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'AP MAC already exists' });
+        if (err.code === 'ER_DUP_ENTRY') {
+            return res.status(409).json({ error: 'AP already exists' });
+        }
+        console.error(err);
         res.status(500).json({ error: 'Server Error' });
     }
 });
@@ -116,15 +126,24 @@ router.post('/', verifyToken, isAdmin, async (req, res) => {
  */
 router.put('/:id', verifyToken, isAdmin, async (req, res) => {
     const { id } = req.params;
-    const { name, location } = req.body;
+    const { nas_ip_address, mac_address, name, location } = req.body;
+
+    // Normalize MAC if provided
+    let formattedMac = mac_address || '';
+    if (mac_address && mac_address.trim() !== '') {
+        const cleanMac = mac_address.replace(/[^a-fA-F0-9]/g, '').toUpperCase();
+        if (cleanMac.length !== 12) return res.status(400).json({ error: 'Invalid MAC format' });
+        formattedMac = cleanMac.match(/.{1,2}/g).join('-');
+    }
 
     try {
         await db.execute(
-            'UPDATE access_points SET name = ?, location = ? WHERE id = ?',
-            [name, location, id]
+            'UPDATE access_points SET nas_ip_address = ?, mac_address = ?, name = ?, location = ? WHERE id = ?',
+            [nas_ip_address || null, formattedMac, name, location, id]
         );
         res.json({ message: 'AP updated' });
     } catch (err) {
+        console.error(err);
         res.status(500).json({ error: 'Server Error' });
     }
 });
@@ -139,6 +158,7 @@ router.delete('/:id', verifyToken, isAdmin, async (req, res) => {
         await db.execute('DELETE FROM access_points WHERE id = ?', [id]);
         res.json({ message: 'AP deleted' });
     } catch (err) {
+        console.error(err);
         res.status(500).json({ error: 'Server Error' });
     }
 });
