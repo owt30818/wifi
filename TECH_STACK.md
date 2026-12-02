@@ -53,7 +53,6 @@
 | `lucide-react` | ^0.559.0 | Scalable Vector Icons |
 | `chart.js` | ^4.5.1 | Charting Library (Core) |
 | `react-chartjs-2` | ^5.3.1 | React wrapper for Chart.js |
-| `framer-motion` | ^12.23.26 | Animation Library |
 
 ### Dev Dependencies (Build Tools)
 | Package | Version | Purpose |
