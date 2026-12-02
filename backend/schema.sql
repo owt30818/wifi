@@ -53,10 +53,12 @@ CREATE TABLE IF NOT EXISTS managed_devices (
 -- AP Names mapping for Dashboard
 CREATE TABLE IF NOT EXISTS access_points (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    mac_address VARCHAR(17) NOT NULL UNIQUE, -- FORMAT: AA-BB-CC-DD-EE-FF
+    nas_ip_address VARCHAR(45) NULL, -- radacct.nasipaddress; primary AP key
+    mac_address VARCHAR(17) NULL UNIQUE, -- FORMAT: AA-BB-CC-DD-EE-FF; NULL when unknown
     name VARCHAR(100) NOT NULL,
     location VARCHAR(200),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_ap_nas_ip_address (nas_ip_address)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Initial admin user (password: admin123)

@@ -138,7 +138,7 @@ const Invitations = () => {
 
     return (
         <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
                 <h1>초대 관리</h1>
                 <button className="glass-button" style={{ display: 'flex', gap: '8px', alignItems: 'center' }} onClick={() => setShowModal(true)}>
                     <Plus size={20} /> 새 초대 생성
@@ -169,7 +169,7 @@ const Invitations = () => {
             </div>
 
             {/* Invitations Table */}
-            <div className="glass-panel" style={{ overflow: 'hidden' }}>
+            <div className="glass-panel" style={{ overflowX: 'auto' }}>
                 <table className="glass-table">
                     <thead>
                         <tr>
@@ -241,7 +241,7 @@ const Invitations = () => {
             {/* Create Modal */}
             {showModal && (
                 <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                    <div className="glass-panel" style={{ width: '450px', padding: '2rem', background: '#0f172a' }}>
+                    <div className="glass-panel" style={{ width: '450px', padding: '2rem', background: '#0f172a', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto' }}>
                         <h2 style={{ marginTop: 0 }}>새 초대 링크 생성</h2>
                         <form onSubmit={handleCreate}>
                             <div style={{ marginBottom: '1rem' }}>

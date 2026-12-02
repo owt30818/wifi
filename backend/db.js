@@ -9,9 +9,10 @@ const pool = mysql.createPool({
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME,
   waitForConnections: true,
-  connectionLimit: 50,
+  connectionLimit: 30, // Reduced from 50: 30 per worker * 2 workers = 60 total (safer)
   queueLimit: 0,
-  charset: 'utf8mb4'
+  charset: 'utf8mb4',
+  connectTimeout: 10000 // 10 seconds timeout for new connections
 });
 
 module.exports = pool.promise();

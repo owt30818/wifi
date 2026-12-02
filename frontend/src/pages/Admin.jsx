@@ -79,7 +79,7 @@ const Admin = () => {
     return (
         <div>
             {/* Tabs */}
-            <div style={{ display: 'flex', gap: '1rem', marginBottom: '2rem', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', marginBottom: '2rem', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
                 {isSuperAdmin() && (
                     <button
                         onClick={() => setActiveTab('admins')}
@@ -119,14 +119,14 @@ const Admin = () => {
             {/* Content */}
             {activeTab === 'admins' && (
                 <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
                         <h1>관리자 및 권한 설정</h1>
                         <button className="glass-button" style={{ display: 'flex', gap: '8px', alignItems: 'center' }} onClick={() => setShowAdminModal(true)}>
                             <UserPlus size={20} /> 관리자 추가
                         </button>
                     </div>
 
-                    <div className="glass-panel" style={{ overflow: 'hidden' }}>
+                    <div className="glass-panel" style={{ overflowX: 'auto' }}>
                         <table className="glass-table">
                             <thead>
                                 <tr>
@@ -190,7 +190,7 @@ const Admin = () => {
             {/* Admin Create Modal */}
             {showAdminModal && (
                 <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a' }}>
+                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto' }}>
                         <h2 style={{ marginTop: 0 }}>관리자 추가</h2>
                         <form onSubmit={handleAddAdmin}>
                             <div style={{ marginBottom: '1rem' }}>
@@ -225,7 +225,7 @@ const Admin = () => {
             {/* Change Password Modal */}
             {showPasswordModal && (
                 <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a' }}>
+                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto' }}>
                         <h2 style={{ marginTop: 0 }}>비밀번호 변경</h2>
                         <p style={{ color: '#94a3b8' }}>대상: <strong>{passwordForm.username}</strong></p>
                         <form onSubmit={handleChangePassword}>
