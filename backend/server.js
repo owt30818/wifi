@@ -31,8 +31,8 @@ if (cluster.isMaster) {
     const app = express();
     const PORT = process.env.PORT || 3000;
 
-    // Trust proxy - needed for rate limiting behind reverse proxy
-    app.set('trust proxy', 1);
+    // Trust proxy - only the local host and the tunnel/proxy subnet; clients outside it cannot spoof X-Forwarded-For
+    app.set('trust proxy', ['loopback', '10.161.48.0/23']);
 
     // HTTP Compression
     app.use(compression());
