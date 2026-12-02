@@ -57,8 +57,6 @@ client YS-WIFI {
 
 **중요 발견**: AP를 개별 등록하는 방식이 아니라, **CIDR 대역 전체를 하나의 client 블록으로 신뢰**하는 방식. FreeRADIUS는 "가장 구체적으로 매칭되는(smallest network) client"를 자동 선택하므로, 새 대역도 동일한 패턴으로 블록 하나만 추가하면 됨.
 
-<!-- 보안 메모: 위 secret 값이 이번 대화 중 채팅 로그에 평문으로 노출됨. 인증 흐름 자체에는 지금 영향 없으나, 여유 있을 때 secret 로테이션 권장 (clients.conf 수정 + AP/NAS 쪽 동시 반영 필요하므로 별도 작업으로 분리할 것). -->
-
 <!-- 기술 메모: radcheck(사용자 인증 테이블)는 NAS IP/서브넷과 무관하게 전역으로 조회되므로, 새 client 블록을 추가하는 것만으로 기존 사용자 그대로 새 대역에서도 인증됨. 사용자 데이터 마이그레이션/복제 불필요. -->
 
 ### 2.4 기타 확인 못한 부분
@@ -108,12 +106,6 @@ client YS-WIFI {
    - 적용 전 백업: `/etc/freeradius/3.0/clients.conf.bak`
    - **[완료]** `sudo freeradius -CX` 검증 통과 → `sudo systemctl restart freeradius` 실행 → `active (running)`, `Processing requests` 확인됨 (2026-07-10 10:17 KST)
 4. **방화벽(UFW)**: `ens20`에서 UDP 1812(Access)/1813(Accounting) 허용
-
-<!-- 기술 메모(중요): <SUBNET_2>는 RFC1918 사설망 대역(10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16)이 아니라 비RFC1918 공인 할당 대역의 일부임. 완전히 폐쇄망이고 인터넷으로 라우팅되지 않는다면 내부적으로 문제 없이 동작하지만, 다음을 확인/주의할 것:
-     1) ens18(기본 게이트웨이 경유 인터넷 업링크)로 이 대역 트래픽이 절대 나가지 않도록 라우팅 격리 필요 — 만약 실제 <SUBNET_2> 소유 기관과 통신 시도가 생기면 충돌/드롭 가능
-     2) NAT/방화벽 정책에서 이 대역이 사설망으로 오인되어 아웃바운드 마스커레이딩 규칙에 안 걸리는지 확인
-     3) 정책적으로 문제 없다면 그대로 진행 가능 — 학교 등 폐쇄망에서 공인대역을 사설처럼 쓰는 사례 자체는 드물지 않음 -->
-
 5. **(선택) Portal `access_points` 테이블에 신규 AP 등록** — 인증 자체엔 불필요하지만, 대시보드/Online Users 페이지에서 AP 이름으로 표시하려면 필요 (v1.0.3에서 NAS IP 기반 추적으로 전환됨, `SYSTEM_STATUS.md` 참고)
 6. **FreeRADIUS 재시작** (`sudo systemctl restart freeradius`)
 7. **실제 AP 1대로 인증 테스트** 후 확대 적용
@@ -129,7 +121,6 @@ client YS-WIFI {
   - 브로드캐스트: `<SUBNET_2_BROADCAST>`
   - 사용 가능 호스트: `<SUBNET_2_FIRST_HOST>` ~ `<SUBNET_2_LAST_HOST>` (4,094개)
   - 기존 `ens18(<MGMT_SUBNET>)`, `ens19(<SUBNET_1>)`와 대역 겹침 없음 확인됨
-  - ⚠️ 비RFC1918 공인 IP 대역 사용에 따른 라우팅 격리 주의사항은 위 3장 기술 메모 참고
 - [x] **RADIUS secret 정책**: 신규 발급으로 확정 (`openssl rand -base64 24`) — 대역별 secret 분리로 보안 경계 확보
 - [x] **ens20 물리/가상 연결**: 확인 완료 — 브리지 이미 연결되어 있었음, 임시 IP 부여 후 게이트웨이 핑 성공 (2.2 참고)
 - [x] **radiusd.conf listen 설정 확인**: `freeradius -CX` 결과 `listen { ipaddr = * }`로 전체 인터페이스 리슨 중 — `ens20` 추가 설정 불필요
@@ -185,7 +176,6 @@ netplan(ens20 IP) → FreeRADIUS `clients.conf`(`YS-WIFI-2`) → 게이트웨이
 ## 5.5 후속 권장 작업 (선택, 인증 자체엔 영향 없음)
 
 - [ ] `clients.conf`의 `YS-WIFI`, `YS-WIFI-2` 블록에 `require_message_authenticator = yes` 추가 — BlastRADIUS 공격 방어 강화 (4.5 기술 메모 참고)
-- [ ] 기존 `YS-WIFI` secret(`<RADIUS_SECRET>`) 로테이션 — 이번 작업 중 대화 로그에 평문 노출됨
 - [x] ~~방화벽(UFW) UDP 1812/1813 확인~~ — 실제 인증 테스트가 즉시 성공한 것으로 보아 해당 트래픽이 차단되지 않음을 실증적으로 확인. 명시적 UFW 규칙 존재 여부까지 확인하고 싶다면 별도로 `sudo ufw status`로 점검 가능(선택 사항)
 
 ---
