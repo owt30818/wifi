@@ -71,7 +71,7 @@ const OnlineUsers = () => {
 
             {/* Controls Bar */}
             <div className="glass-panel" style={{ padding: '1rem', marginBottom: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '1rem' }}>
-                <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.5rem', alignItems: 'center' }}>
 
                     {/* Items Per Page */}
                     <div>
@@ -92,7 +92,7 @@ const OnlineUsers = () => {
                     </div>
 
                     {/* Search */}
-                    <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'flex-end' }}>
                         <div>
                             <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '4px' }}>Search Type</label>
                             <select
@@ -114,7 +114,7 @@ const OnlineUsers = () => {
                                 <Search size={18} color="#94a3b8" />
                                 <input
                                     placeholder={searchType === 'mac' ? "AA-BB-CC..." : "Search..."}
-                                    style={{ border: 'none', background: 'transparent', padding: '10px 0', color: 'white', outline: 'none', width: '250px' }}
+                                    style={{ border: 'none', background: 'transparent', padding: '10px 0', color: 'white', outline: 'none', width: 'min(250px, 45vw)' }}
                                     value={searchTerm}
                                     onChange={e => {
                                         let val = e.target.value;
@@ -129,7 +129,7 @@ const OnlineUsers = () => {
                 </div>
             </div>
 
-            <div className="glass-panel" style={{ overflow: 'hidden' }}>
+            <div className="glass-panel" style={{ overflowX: 'auto' }}>
                 <table className="glass-table" style={{ borderCollapse: 'separate', borderSpacing: '0 2px' }}>
                     <thead>
                         <tr style={{ fontSize: '0.85rem' }}>

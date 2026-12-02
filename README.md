@@ -1,6 +1,13 @@
-# WiFi Admin Portal (v1.0.1)
+# WiFi Admin Portal (v1.0.3)
 
 A web-based administration portal for managing a FreeRADIUS server. Administrators can easily manage users, devices, and view network statistics through a modern dashboard.
+
+## 📚 Documentation
+
+- **[SYSTEM_STATUS.md](SYSTEM_STATUS.md)** - Complete system status report and architecture overview
+- **[OPERATIONS_GUIDE.md](OPERATIONS_GUIDE.md)** - Daily operations, monitoring, backup, and troubleshooting
+- **[CLAUDE.md](CLAUDE.md)** - Development guidelines and project context for AI assistants
+- **[CHANGELOG.md](CHANGELOG.md)** - Detailed version history
 
 ## Features
 
@@ -80,7 +87,43 @@ Build and serve:
 npm run build
 ```
 
+## Quick Start
+
+### Production Deployment
+
+The system is configured to auto-start on boot via systemd:
+
+```bash
+# Check service status
+systemctl status wifi-admin-portal
+systemctl status freeradius
+systemctl status mariadb
+
+# Restart services
+sudo systemctl restart wifi-admin-portal
+
+# View logs
+journalctl -u wifi-admin-portal -f
+```
+
+**Access the portal:** http://your-server-ip:3000
+
+For detailed operations guide, see [OPERATIONS_GUIDE.md](OPERATIONS_GUIDE.md).
+
 ## Changelog
+
+### v1.0.3 (2026-03-30)
+- **AP Tracking Migration**: Migrated from BSSID to NAS IP-based AP identification
+- **Performance Improvements**:
+  - Rate limiting increased: 100 → 500 req/min
+  - Connection pool optimized: 50 → 30 per worker (60 total)
+  - Trust proxy enabled for proper rate limiting behind reverse proxy
+- **Database Optimization**: Cleaned up duplicate AP records (48 → 26)
+- **Documentation**: Added comprehensive system status and operations guides
+
+### v1.0.2
+- **CSV Export Fix**: Resolved character encoding issues in CSV exports
+- **UI Refinement**: Improved navbar and overall user interface
 
 ### v1.0.1
 - **Dynamic Title Fix**: Resolved issue where browser tab title displayed raw environment variable placeholders.

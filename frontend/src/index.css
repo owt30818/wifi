@@ -1,3 +1,8 @@
+/* width:100% + padding was overflowing .page-container and Signup */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
 :root {
   --bg-gradient: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
   --glass-bg: rgba(255, 255, 255, 0.05);
@@ -194,6 +199,16 @@ h1, h2, h3 {
 }
 
 @media (max-width: 640px) {
+  .page-container {
+    padding: 1rem;
+  }
+
+  .glass-table th,
+  .glass-table td {
+    padding: 0.625rem 0.75rem;
+    white-space: nowrap;
+  }
+
   .footer-content {
     flex-direction: column;
     text-align: center;

@@ -111,7 +111,7 @@ const Users = () => {
                     <div className="glass-panel" style={{ padding: '8px 16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <Search size={18} color="#94a3b8" />
                         <input
-                            style={{ background: 'transparent', border: 'none', color: 'white', outline: 'none', width: '200px' }}
+                            style={{ background: 'transparent', border: 'none', color: 'white', outline: 'none', width: 'min(200px, 50vw)' }}
                             placeholder="이름, 아이디, 그룹 검색..."
                             value={searchTerm}
                             onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
@@ -121,7 +121,7 @@ const Users = () => {
             </div>
 
             {/* Table */}
-            <div className="glass-panel" style={{ overflow: 'hidden', padding: 0 }}>
+            <div className="glass-panel" style={{ overflowX: 'auto', padding: 0 }}>
                 <table className="glass-table">
                     <thead>
                         <tr>
@@ -270,7 +270,7 @@ const Users = () => {
             {/* Set SSID Modal */}
             {showSsidModal && (
                 <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a' }}>
+                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto' }}>
                         <h2 style={{ marginTop: 0 }}>SSID 제한 설정</h2>
                         <p style={{ color: '#94a3b8', marginBottom: '1.5rem' }}>사용자: <strong>{ssidForm.username}</strong></p>
                         <form onSubmit={handleUpdateSsids}>
@@ -295,7 +295,7 @@ const Users = () => {
             {/* Delete Modal */}
             {showDeleteModal && (
                 <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a', border: '1px solid #ef4444' }}>
+                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a', border: '1px solid #ef4444', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto' }}>
                         <h2 style={{ marginTop: 0, color: '#ef4444' }}>사용자 삭제</h2>
                         <p style={{ color: '#cbd5e1' }}>
                             사용자 <strong>{deleteUser?.username}</strong>을(를) 정말 삭제하시겠습니까?

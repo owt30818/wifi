@@ -80,7 +80,7 @@ const Dashboard = () => {
     return (
         <div>
             <h1>Dashboard</h1>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '24px', marginBottom: '2rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: '24px', marginBottom: '2rem' }}>
                 <Link to="/online-users" style={{ textDecoration: 'none', color: 'inherit' }}>
                     <StatCard
                         title="Online Users"
@@ -108,7 +108,7 @@ const Dashboard = () => {
                 />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: '24px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(400px, 100%), 1fr))', gap: '24px' }}>
                 <div className="glass-panel" style={{ padding: '2rem' }}>
                     <h3>Device Status Distribution</h3>
                     <div style={{ position: 'relative', height: '300px', display: 'flex', justifyContent: 'center' }}>

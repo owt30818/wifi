@@ -44,6 +44,9 @@ const Devices = () => {
     const [bulkGenericGroup, setBulkGenericGroup] = useState('');
     const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 30, totalPages: 0 });
 
+    const [showBulkSsidModal, setShowBulkSsidModal] = useState(false);
+    const [bulkAllowedSsids, setBulkAllowedSsids] = useState('');
+
     const handleBulkGroupUpdate = async (e) => {
         e.preventDefault();
         if (selectedDeviceIds.length === 0) return;
@@ -56,6 +59,21 @@ const Devices = () => {
             alert('Group updated successfully');
         } catch (err) {
             alert('Failed to update group');
+        }
+    };
+
+    const handleBulkSsidUpdate = async (e) => {
+        e.preventDefault();
+        if (selectedDeviceIds.length === 0) return;
+        try {
+            await axios.put('/api/devices/bulk/ssids', { ids: selectedDeviceIds, allowed_ssids: bulkAllowedSsids });
+            fetchDevices();
+            setSelectedDeviceIds([]);
+            setShowBulkSsidModal(false);
+            setBulkAllowedSsids('');
+            alert('Allowed SSIDs updated successfully');
+        } catch (err) {
+            alert('Failed to update allowed SSIDs');
         }
     };
 
@@ -440,9 +458,9 @@ const Devices = () => {
 
     return (
         <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
                 <h1>{isAdmin() ? 'Managed Devices' : 'My Devices'}</h1>
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                     <button className="glass-button" style={{ display: 'flex', gap: '8px', alignItems: 'center' }} onClick={openAddModal}>
                         <Plus size={20} /> Register Device
                     </button>
@@ -461,7 +479,7 @@ const Devices = () => {
 
             {/* Controls Bar */}
             <div className="glass-panel" style={{ padding: '1rem', marginBottom: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '1rem' }}>
-                <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.5rem', alignItems: 'center' }}>
 
                     {/* Items Per Page */}
                     <div>
@@ -483,7 +501,7 @@ const Devices = () => {
                     </div>
 
                     {/* Search */}
-                    <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'flex-end' }}>
                         <div>
                             <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '4px' }}>Search Type</label>
                             <select
@@ -504,7 +522,7 @@ const Devices = () => {
                                 <Search size={18} color="#94a3b8" />
                                 <input
                                     placeholder={searchType === 'mac' ? "AA-BB-CC..." : "Search..."}
-                                    style={{ border: 'none', background: 'transparent', padding: '10px 0', color: 'white', outline: 'none', width: '200px' }}
+                                    style={{ border: 'none', background: 'transparent', padding: '10px 0', color: 'white', outline: 'none', width: 'min(200px, 45vw)' }}
                                     value={searchTerm}
                                     onChange={e => {
                                         let val = e.target.value;
@@ -519,7 +537,7 @@ const Devices = () => {
                 </div>
 
                 {/* Bulk Actions */}
-                <div style={{ display: 'flex', gap: '1rem' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem' }}>
                     {isAdmin() && selectedDeviceIds.length > 0 && (
                         <>
                             <button className="glass-button secondary" onClick={() => handleBulkStatus('allowed')} style={{ color: '#86efac', borderColor: 'rgba(34, 197, 94, 0.3)' }}>
@@ -534,6 +552,9 @@ const Devices = () => {
                             <button className="glass-button secondary" onClick={() => setShowGroupModal(true)}>
                                 <Edit2 size={16} /> Group ({selectedDeviceIds.length})
                             </button>
+                            <button className="glass-button secondary" onClick={() => setShowBulkSsidModal(true)}>
+                                <Edit2 size={16} /> SSIDs ({selectedDeviceIds.length})
+                            </button>
                         </>
                     )}
                     {isAdmin() && (
@@ -544,7 +565,7 @@ const Devices = () => {
                 </div>
             </div>
 
-            <div className="glass-panel" style={{ overflow: 'hidden' }}>
+            <div className="glass-panel" style={{ overflowX: 'auto' }}>
                 <table className="glass-table" style={{ borderCollapse: 'separate', borderSpacing: '0 2px' }}>
                     <thead>
                         <tr style={{ fontSize: '0.85rem' }}>
@@ -696,7 +717,7 @@ const Devices = () => {
             {/* Bulk Group Modal */}
             {showGroupModal && (
                 <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a' }}>
+                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto' }}>
                         <h2 style={{ marginTop: 0 }}>Change Group for {selectedDeviceIds.length} Devices</h2>
                         <form onSubmit={handleBulkGroupUpdate}>
                             <div style={{ marginBottom: '2rem' }}>
@@ -717,10 +738,48 @@ const Devices = () => {
                 </div>
             )}
 
+            {/* Bulk SSID Modal */}
+            {showBulkSsidModal && (
+                <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
+                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto' }}>
+                        <h2 style={{ marginTop: 0 }}>Change SSIDs for {selectedDeviceIds.length} Devices</h2>
+                        <form onSubmit={handleBulkSsidUpdate}>
+                            <div style={{ marginBottom: '2rem' }}>
+                                <label>허용 SSID</label>
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
+                                    {ssidOptions.map(ssid => (
+                                        <label key={ssid} style={{ display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', padding: '4px 10px', background: bulkAllowedSsids.split(',').map(s => s.trim()).includes(ssid) ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255,255,255,0.05)', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}>
+                                            <input type="checkbox" checked={bulkAllowedSsids.split(',').map(s => s.trim()).includes(ssid)}
+                                                onChange={e => {
+                                                    const current = bulkAllowedSsids.split(',').map(s => s.trim()).filter(s => s);
+                                                    if (e.target.checked) {
+                                                        setBulkAllowedSsids([...current, ssid].join(','));
+                                                    } else {
+                                                        setBulkAllowedSsids(current.filter(s => s !== ssid).join(','));
+                                                    }
+                                                }}
+                                            />
+                                            {ssid}
+                                        </label>
+                                    ))}
+                                </div>
+                                <div style={{ fontSize: '0.8em', color: '#64748b', marginTop: '8px' }}>
+                                    선택하지 않으면 모든 SSID를 허용합니다 (제한 없음).
+                                </div>
+                            </div>
+                            <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
+                                <button type="button" className="glass-button secondary" onClick={() => setShowBulkSsidModal(false)}>Cancel</button>
+                                <button type="submit" className="glass-button">Update SSIDs</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
             {/* Simple Modal */}
             {showModal && (
                 <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a' }}>
+                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto' }}>
                         <h2 style={{ marginTop: 0 }}>{editMode ? 'Edit Device' : 'Add New Device'}</h2>
                         <form onSubmit={handleSave}>
                             <div style={{ marginBottom: '1rem' }}>
@@ -796,7 +855,7 @@ const Devices = () => {
             {/* Bulk Modal */}
             {showBulkModal && (
                 <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                    <div className="glass-panel" style={{ width: bulkStep === 'preview' ? '800px' : '500px', padding: '2rem', background: '#0f172a', maxHeight: '90vh', overflowY: 'auto', transition: 'width 0.3s' }}>
+                    <div className="glass-panel" style={{ width: bulkStep === 'preview' ? '800px' : '500px', padding: '2rem', background: '#0f172a', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto', transition: 'width 0.3s' }}>
                         <h2 style={{ marginTop: 0 }}>Bulk Add Devices</h2>
 
                         {bulkStep === 'input' ? (
@@ -863,7 +922,7 @@ const Devices = () => {
                                 </p>
 
                                 {/* Bulk Action Bar */}
-                                <div style={{ background: 'rgba(255,255,255,0.05)', padding: '1rem', borderRadius: '12px', marginBottom: '1rem', display: 'flex', gap: '12px', alignItems: 'flex-end' }}>
+                                <div style={{ background: 'rgba(255,255,255,0.05)', padding: '1rem', borderRadius: '12px', marginBottom: '1rem', display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-end' }}>
                                     <div style={{ flex: 1 }}>
                                         <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>Assign SSID to Selected ({selectedIndices.length})</label>
                                         <input

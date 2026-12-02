@@ -23,6 +23,14 @@ const checkAccess = (user, device) => {
     return false;
 };
 
+// Bulk ops: sub_admin must have access to every target device, both before and after applying `patch`
+const canAccessAll = async (user, ids, patch = {}) => {
+    if (user.role !== 'sub_admin') return true;
+    const placeholders = ids.map(() => '?').join(',');
+    const [rows] = await db.execute(`SELECT group_name, allowed_ssids FROM managed_devices WHERE id IN (${placeholders})`, ids);
+    return rows.every(d => checkAccess(user, d) && checkAccess(user, { ...d, ...patch }));
+};
+
 const normalizeMac = (input) => {
     const clean = input.replace(/[^a-fA-F0-9]/g, '').toUpperCase();
     if (clean.length !== 12) return null;
@@ -272,6 +280,9 @@ router.put('/bulk/status', verifyToken, isAdmin, async (req, res) => {
     }
 
     try {
+        if (!(await canAccessAll(req.user, ids))) {
+            return res.status(403).json({ error: 'Access denied. Outside of managed scope.' });
+        }
         // 1. Get MACs for these IDs to update radcheck
         const placeholders = ids.map(() => '?').join(',');
         const [rows] = await db.execute(`SELECT mac_address, allowed_ssids FROM managed_devices WHERE id IN (${placeholders})`, ids);
@@ -329,12 +340,78 @@ router.put('/bulk/group', verifyToken, isAdmin, async (req, res) => {
     }
 
     try {
+        if (!(await canAccessAll(req.user, ids, { group_name: group_name || null }))) {
+            return res.status(403).json({ error: 'Access denied. Outside of managed scope.' });
+        }
+
         const placeholders = ids.map(() => '?').join(',');
         await db.execute(`UPDATE managed_devices SET group_name = ? WHERE id IN (${placeholders})`, [group_name || null, ...ids]);
         res.json({ message: `Updated group for ${ids.length} devices` });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Bulk group update failed' });
+    }
+});
+
+/**
+ * PUT /api/devices/bulk/ssids
+ * Bulk update allowed SSIDs
+ */
+router.put('/bulk/ssids', verifyToken, isAdmin, async (req, res) => {
+    const { ids, allowed_ssids } = req.body;
+    if (!ids || !Array.isArray(ids) || ids.length === 0) {
+        return res.status(400).json({ error: 'No IDs provided' });
+    }
+
+    try {
+        if (!(await canAccessAll(req.user, ids, { allowed_ssids: allowed_ssids || null }))) {
+            return res.status(403).json({ error: 'Access denied. Outside of managed scope.' });
+        }
+
+        // 1. Get MACs and current status to update radcheck correctly
+        const placeholders = ids.map(() => '?').join(',');
+        const [rows] = await db.execute(`SELECT mac_address, status FROM managed_devices WHERE id IN (${placeholders})`, ids);
+
+        // 2. Update managed_devices
+        const ssidsValue = allowed_ssids || null;
+        await db.execute(`UPDATE managed_devices SET allowed_ssids = ? WHERE id IN (${placeholders})`, [ssidsValue, ...ids]);
+
+        // 3. Sync radcheck for each device
+        const promises = rows.map(async (device) => {
+            const { mac_address, status } = device;
+
+            await db.execute('DELETE FROM radcheck WHERE username = ?', [mac_address]);
+
+            if (status === 'blocked') {
+                await db.execute(
+                    'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
+                    [mac_address, 'Auth-Type', ':=', 'Reject']
+                );
+            } else {
+                await db.execute(
+                    'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
+                    [mac_address, 'Cleartext-Password', ':=', mac_address]
+                );
+
+                if (ssidsValue && ssidsValue.trim().length > 0) {
+                    const list = ssidsValue.split(',').map(s => s.trim()).filter(Boolean);
+                    if (list.length > 0) {
+                        const regex = `(:${list.join('|:')})$`;
+                        await db.execute(
+                            'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
+                            [mac_address, 'Called-Station-Id', '=~', regex]
+                        );
+                    }
+                }
+            }
+        });
+
+        await Promise.all(promises);
+
+        res.json({ message: `Updated allowed SSIDs for ${ids.length} devices` });
+    } catch (err) {
+        console.error('[BULK_SSIDS_ERROR]', err);
+        res.status(500).json({ error: 'Bulk SSIDs update failed: ' + (err.message || err.toString()) });
     }
 });
 
@@ -498,6 +575,10 @@ router.delete('/bulk', verifyToken, isAdmin, async (req, res) => {
     }
 
     try {
+        if (!(await canAccessAll(req.user, ids))) {
+            return res.status(403).json({ error: 'Access denied. Outside of managed scope.' });
+        }
+
         const placeholders = ids.map(() => '?').join(',');
         const [rows] = await db.execute(`SELECT mac_address FROM managed_devices WHERE id IN (${placeholders})`, ids);
 
@@ -587,6 +668,12 @@ router.post('/bulk', verifyToken, isAdmin, async (req, res) => {
             const ssids = allowed_ssids || null;
             const group = group_name || null;
 
+            if (req.user.role === 'sub_admin' && !checkAccess(req.user, { group_name: group, allowed_ssids: ssids })) {
+                results.failed++;
+                results.errors.push(`${mac_address}: Outside of managed scope`);
+                continue;
+            }
+
             await db.execute(
                 'INSERT INTO managed_devices (mac_address, alias, group_name, status, allowed_ssids) VALUES (?, ?, ?, ?, ?)',
                 [normalizedMac, alias || '', group, 'allowed', ssids]
@@ -605,7 +692,7 @@ router.post('/bulk', verifyToken, isAdmin, async (req, res) => {
                     const regex = `(:${list.join('|:')})$`;
                     await db.execute(
                         'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
-                        [mac, 'Called-Station-Id', '=~', regex]
+                        [normalizedMac, 'Called-Station-Id', '=~', regex]
                     );
                 }
             }
