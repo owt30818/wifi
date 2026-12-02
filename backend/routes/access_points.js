@@ -58,14 +58,14 @@ router.get('/', verifyToken, isAdmin, async (req, res) => {
                     // Insert new AP with NAS IP
                     const [insertResult] = await db.execute(
                         'INSERT INTO access_points (nas_ip_address, mac_address, name, location) VALUES (?, ?, ?, ?)',
-                        [nasIp, '', tempName, '']
+                        [nasIp, null, tempName, '']
                     );
 
                     // Add to results
                     results.push({
                         id: insertResult.insertId,
                         nas_ip_address: nasIp,
-                        mac_address: '',
+                        mac_address: null,
                         name: tempName,
                         location: '',
                         active_clients: stats.active_clients
@@ -108,7 +108,7 @@ router.post('/', verifyToken, isAdmin, async (req, res) => {
     try {
         await db.execute(
             'INSERT INTO access_points (nas_ip_address, mac_address, name, location) VALUES (?, ?, ?, ?)',
-            [nas_ip_address || null, formattedMac, name, location || '']
+            [nas_ip_address || null, formattedMac || null, name, location || '']
         );
         res.status(201).json({ message: 'AP registered' });
     } catch (err) {
@@ -139,7 +139,7 @@ router.put('/:id', verifyToken, isAdmin, async (req, res) => {
     try {
         await db.execute(
             'UPDATE access_points SET nas_ip_address = ?, mac_address = ?, name = ?, location = ? WHERE id = ?',
-            [nas_ip_address || null, formattedMac, name, location, id]
+            [nas_ip_address || null, formattedMac || null, name, location, id]
         );
         res.json({ message: 'AP updated' });
     } catch (err) {

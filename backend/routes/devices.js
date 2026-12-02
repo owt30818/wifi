@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 const { verifyToken, isAdmin } = require('../middleware/auth');
+const ssidRegex = require('../utils/ssidRegex');
 
 const checkAccess = (user, device) => {
     if (user.role === 'super_admin' || user.role === 'admin') return true;
@@ -242,15 +243,12 @@ router.post('/', verifyToken, async (req, res) => {
                     [mac, 'Cleartext-Password', ':=', mac]
                 );
 
-                if (ssidList && ssidList.trim().length > 0) {
-                    const list = ssidList.split(',').map(s => s.trim()).filter(Boolean);
-                    if (list.length > 0) {
-                        const regex = `(:${list.join('|:')})$`;
-                        await db.execute(
-                            'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
-                            [mac, 'Called-Station-Id', '=~', regex]
-                        );
-                    }
+                const regex = ssidRegex(ssidList);
+                if (regex) {
+                    await db.execute(
+                        'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
+                        [mac, 'Called-Station-Id', '=~', regex]
+                    );
                 }
             }
         };
@@ -307,15 +305,12 @@ router.put('/bulk/status', verifyToken, isAdmin, async (req, res) => {
                     [mac_address, 'Cleartext-Password', ':=', mac_address]
                 );
 
-                if (allowed_ssids && allowed_ssids.trim().length > 0) {
-                    const list = allowed_ssids.split(',').map(s => s.trim()).filter(Boolean);
-                    if (list.length > 0) {
-                        const regex = `(:${list.join('|:')})$`;
-                        await db.execute(
-                            'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
-                            [mac_address, 'Called-Station-Id', '=~', regex]
-                        );
-                    }
+                const regex = ssidRegex(allowed_ssids);
+                if (regex) {
+                    await db.execute(
+                        'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
+                        [mac_address, 'Called-Station-Id', '=~', regex]
+                    );
                 }
             }
         });
@@ -363,55 +358,52 @@ router.put('/bulk/ssids', verifyToken, isAdmin, async (req, res) => {
         return res.status(400).json({ error: 'No IDs provided' });
     }
 
+    let conn;
     try {
-        if (!(await canAccessAll(req.user, ids, { allowed_ssids: allowed_ssids || null }))) {
+        // Owner decision: sub_admin may set any SSIDs; only the current devices must be in scope.
+        if (!(await canAccessAll(req.user, ids))) {
             return res.status(403).json({ error: 'Access denied. Outside of managed scope.' });
         }
 
-        // 1. Get MACs and current status to update radcheck correctly
         const placeholders = ids.map(() => '?').join(',');
-        const [rows] = await db.execute(`SELECT mac_address, status FROM managed_devices WHERE id IN (${placeholders})`, ids);
-
-        // 2. Update managed_devices
         const ssidsValue = allowed_ssids || null;
-        await db.execute(`UPDATE managed_devices SET allowed_ssids = ? WHERE id IN (${placeholders})`, [ssidsValue, ...ids]);
+        const regex = ssidRegex(ssidsValue);
 
-        // 3. Sync radcheck for each device
-        const promises = rows.map(async (device) => {
-            const { mac_address, status } = device;
+        conn = await db.getConnection();
+        await conn.beginTransaction();
 
-            await db.execute('DELETE FROM radcheck WHERE username = ?', [mac_address]);
+        const [rows] = await conn.execute(`SELECT mac_address, status FROM managed_devices WHERE id IN (${placeholders})`, ids);
+        await conn.execute(`UPDATE managed_devices SET allowed_ssids = ? WHERE id IN (${placeholders})`, [ssidsValue, ...ids]);
 
+        for (const { mac_address, status } of rows) {
+            await conn.execute('DELETE FROM radcheck WHERE username = ?', [mac_address]);
             if (status === 'blocked') {
-                await db.execute(
+                await conn.execute(
                     'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
                     [mac_address, 'Auth-Type', ':=', 'Reject']
                 );
-            } else {
-                await db.execute(
-                    'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
-                    [mac_address, 'Cleartext-Password', ':=', mac_address]
-                );
-
-                if (ssidsValue && ssidsValue.trim().length > 0) {
-                    const list = ssidsValue.split(',').map(s => s.trim()).filter(Boolean);
-                    if (list.length > 0) {
-                        const regex = `(:${list.join('|:')})$`;
-                        await db.execute(
-                            'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
-                            [mac_address, 'Called-Station-Id', '=~', regex]
-                        );
-                    }
-                }
+                continue;
             }
-        });
+            await conn.execute(
+                'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
+                [mac_address, 'Cleartext-Password', ':=', mac_address]
+            );
+            if (regex) {
+                await conn.execute(
+                    'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
+                    [mac_address, 'Called-Station-Id', '=~', regex]
+                );
+            }
+        }
 
-        await Promise.all(promises);
-
+        await conn.commit();
         res.json({ message: `Updated allowed SSIDs for ${ids.length} devices` });
     } catch (err) {
+        if (conn) await conn.rollback().catch(() => {});
         console.error('[BULK_SSIDS_ERROR]', err);
-        res.status(500).json({ error: 'Bulk SSIDs update failed: ' + (err.message || err.toString()) });
+        res.status(500).json({ error: 'Bulk SSIDs update failed' });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -489,15 +481,12 @@ router.put('/:id', verifyToken, isAdmin, async (req, res) => {
                     [mac, 'Cleartext-Password', ':=', mac]
                 );
 
-                if (ssidList && ssidList.trim().length > 0) {
-                    const list = ssidList.split(',').map(s => s.trim()).filter(Boolean);
-                    if (list.length > 0) {
-                        const regex = `(:${list.join('|:')})$`;
-                        await db.execute(
-                            'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
-                            [mac, 'Called-Station-Id', '=~', regex]
-                        );
-                    }
+                const regex = ssidRegex(ssidList);
+                if (regex) {
+                    await db.execute(
+                        'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
+                        [mac, 'Called-Station-Id', '=~', regex]
+                    );
                 }
             }
         };
@@ -544,15 +533,12 @@ router.put('/:id/status', verifyToken, isAdmin, async (req, res) => {
                 [mac_address, 'Cleartext-Password', ':=', mac_address]
             );
 
-            if (allowed_ssids && allowed_ssids.trim().length > 0) {
-                const list = allowed_ssids.split(',').map(s => s.trim()).filter(Boolean);
-                if (list.length > 0) {
-                    const regex = `(:${list.join('|:')})$`;
-                    await db.execute(
-                        'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
-                        [mac_address, 'Called-Station-Id', '=~', regex]
-                    );
-                }
+            const regex = ssidRegex(allowed_ssids);
+            if (regex) {
+                await db.execute(
+                    'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
+                    [mac_address, 'Called-Station-Id', '=~', regex]
+                );
             }
         }
 
@@ -686,15 +672,12 @@ router.post('/bulk', verifyToken, isAdmin, async (req, res) => {
                 [normalizedMac, 'Cleartext-Password', ':=', normalizedMac]
             );
 
-            if (ssids && ssids.trim().length > 0) {
-                const list = ssids.split(',').map(s => s.trim()).filter(Boolean);
-                if (list.length > 0) {
-                    const regex = `(:${list.join('|:')})$`;
-                    await db.execute(
-                        'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
-                        [normalizedMac, 'Called-Station-Id', '=~', regex]
-                    );
-                }
+            const regex = ssidRegex(ssids);
+            if (regex) {
+                await db.execute(
+                    'INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)',
+                    [normalizedMac, 'Called-Station-Id', '=~', regex]
+                );
             }
 
             results.success++;

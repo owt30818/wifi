@@ -57,7 +57,7 @@ const AccessPoints = () => {
     };
 
     const openEdit = (ap) => {
-        setForm({ ...ap });
+        setForm({ ...ap, mac_address: ap.mac_address || '' });
         setIsEdit(true);
         setError('');
         setShowModal(true);
@@ -136,7 +136,7 @@ const AccessPoints = () => {
                                             </button>
                                         </div>
                                     ) : (
-                                        <button className="glass-button secondary" style={{ fontSize: '0.85em', padding: '4px 12px' }} onClick={() => openAdd(ap.mac_address)}>
+                                        <button className="glass-button secondary" style={{ fontSize: '0.85em', padding: '4px 12px' }} onClick={() => openAdd(ap.mac_address || '')}>
                                             Register
                                         </button>
                                     )}

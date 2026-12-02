@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const db = require('../db');
+const ssidRegex = require('../utils/ssidRegex');
 
 // Middleware
 const { verifyToken, isAdmin, isSuperAdmin } = require('../middleware/auth');
@@ -199,12 +200,9 @@ router.put('/portal/:id/ssids', verifyToken, isAdmin, async (req, res) => {
                 await db.execute('INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)', [mac, 'Auth-Type', ':=', 'Reject']);
             } else {
                 await db.execute('INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)', [mac, 'Cleartext-Password', ':=', mac]);
-                if (ssidList && ssidList.trim().length > 0) {
-                    const list = ssidList.split(',').map(s => s.trim()).filter(Boolean);
-                    if (list.length > 0) {
-                        const regex = `(:${list.join('|:')})$`;
-                        await db.execute('INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)', [mac, 'Called-Station-Id', '=~', regex]);
-                    }
+                const regex = ssidRegex(ssidList);
+                if (regex) {
+                    await db.execute('INSERT INTO radcheck (username, attribute, op, value) VALUES (?, ?, ?, ?)', [mac, 'Called-Station-Id', '=~', regex]);
                 }
             }
         };

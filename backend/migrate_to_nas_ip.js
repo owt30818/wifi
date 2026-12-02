@@ -11,6 +11,29 @@ async function migrateToNasIp() {
     console.log('Starting migration to NAS IP-based AP tracking...\n');
 
     try {
+        // 0. Schema: add nas_ip_address (+ unique index) and make mac_address NULLable. Idempotent.
+        console.log('Step 0: Ensuring access_points schema...');
+        const [[{ hasCol }]] = await db.execute(`
+            SELECT COUNT(*) AS hasCol FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'access_points' AND COLUMN_NAME = 'nas_ip_address'
+        `);
+        if (!hasCol) {
+            await db.execute('ALTER TABLE access_points ADD COLUMN nas_ip_address VARCHAR(45) NULL AFTER id');
+            console.log('  + added column nas_ip_address');
+        }
+        const [[{ hasIdx }]] = await db.execute(`
+            SELECT COUNT(*) AS hasIdx FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'access_points'
+              AND COLUMN_NAME = 'nas_ip_address' AND NON_UNIQUE = 0
+        `);
+        if (!hasIdx) {
+            await db.execute('ALTER TABLE access_points ADD UNIQUE INDEX uniq_ap_nas_ip_address (nas_ip_address)');
+            console.log('  + added unique index uniq_ap_nas_ip_address');
+        }
+        await db.execute('ALTER TABLE access_points MODIFY mac_address VARCHAR(17) NULL');
+        await db.execute("UPDATE access_points SET mac_address = NULL WHERE mac_address = ''");
+        console.log('  mac_address is NULLable; empty values normalized to NULL\n');
+
         // 1. Get mapping of BSSID -> NAS IP from recent sessions
         console.log('Step 1: Analyzing radacct sessions to find BSSID -> NAS IP mappings...');
 
