@@ -4,8 +4,10 @@ A web-based administration portal for managing a FreeRADIUS server. Administrato
 
 ## 📚 Documentation
 
-- **[SYSTEM_STATUS.md](SYSTEM_STATUS.md)** - Complete system status report and architecture overview
-- **[OPERATIONS_GUIDE.md](OPERATIONS_GUIDE.md)** - Daily operations, monitoring, backup, and troubleshooting
+- **[SYSTEM_STATUS.md](docs/SYSTEM_STATUS.md)** - Complete system status report and architecture overview
+- **[OPERATIONS_GUIDE.md](docs/OPERATIONS_GUIDE.md)** - Daily operations, monitoring, backup, and troubleshooting
+- **[NETWORK_EXPANSION_PLAN.md](docs/NETWORK_EXPANSION_PLAN.md)** - Network interface (`ens20`) expansion and FreeRADIUS integration plan
+- **[CODE_REVIEW.md](docs/CODE_REVIEW.md)** - Deep-dive code review findings for bulk SSID update feature
 - **[CLAUDE.md](CLAUDE.md)** - Development guidelines and project context for AI assistants
 - **[CHANGELOG.md](CHANGELOG.md)** - Detailed version history
 
@@ -59,7 +61,7 @@ PORT=3000
 APP_NAME="Wifi Admin Portal"
 DB_HOST=localhost
 DB_USER=radius
-DB_PASSWORD=radiuspass
+DB_PASSWORD=<DB_PASSWORD>
 DB_NAME=radius
 JWT_SECRET=your_secure_random_secret_key
 CORS_ORIGINS=http://localhost:3000
@@ -108,7 +110,7 @@ journalctl -u wifi-admin-portal -f
 
 **Access the portal:** http://your-server-ip:3000
 
-For detailed operations guide, see [OPERATIONS_GUIDE.md](OPERATIONS_GUIDE.md).
+For detailed operations guide, see [OPERATIONS_GUIDE.md](docs/OPERATIONS_GUIDE.md).
 
 ## Changelog
 
