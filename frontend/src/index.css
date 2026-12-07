@@ -421,6 +421,17 @@ h1, h2, h3 {
   font-size: 0.9375rem;
 }
 
+.mac-link {
+  color: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.mac-link:hover {
+  color: var(--accent-text);
+  text-decoration-style: solid;
+}
+
 .panel-header a {
   color: var(--accent-text);
   text-decoration: none;
