@@ -115,10 +115,6 @@ UNIFI_CONTROLLERS=[{"name":"udm-pro","url":"https://<UDM Pro IP>","apiKey":"..."
 
 ## 5. 단계별 계획
 
-### 0단계: UniFi 없이 지금 고칠 수 있는 것
-- AP 이름을 찾을 때 IP로 못 찾으면 `calledstationid`의 BSSID로 `access_points.mac_address`를 한 번 더 찾습니다. U6-LR_01_2가 바로 제대로 표시됩니다.
-- AP 관리 화면에서 잘못 등록된 MAC 2개(`D2-21-F9-1A-C1-BF`, `0E-EA-14-12-ED-44`)를 바로잡습니다.
-
 ### 1단계: AP 목록 연동 (최소)
 - `services/unifi.js`를 만들고, `/v1/sites`와 `/devices`만 조회합니다.
 - **AP 관리 화면:** UniFi 이름, 모델, 현재 IP, 상태(온라인/오프라인), 펌웨어 버전과 업데이트 가능 여부를 보여 줍니다. 어느 컨트롤러의 AP인지도 표시합니다.
@@ -132,6 +128,11 @@ UNIFI_CONTROLLERS=[{"name":"udm-pro","url":"https://<UDM Pro IP>","apiKey":"..."
 ### 3단계: 접속 기기 교차 확인
 - `/clients`의 `uplinkDeviceId`로 UniFi가 센 AP별 무선 접속 수를 구해서, `radacct` 세션 수와 나란히 보여 줍니다. 접속 종료(Acct-Stop) 기록이 빠진 경우를 찾는 데 씁니다.
 - UniFi에는 보이는데 `managed_devices`에 없는 MAC을 찾아 표시합니다.
+
+### 연동 후 점검 (기존 0단계)
+1~3단계를 마친 뒤 다시 점검합니다. UniFi가 AP의 현재 IP와 MAC을 알려 주면 아래 두 문제는 대부분 저절로 해결될 것으로 봅니다. 연동 결과를 보고 남는 것만 처리합니다.
+- **BSSID 보조 매칭이 필요한가:** IP로 못 찾으면 `calledstationid`의 BSSID로 `access_points.mac_address`를 한 번 더 찾는 방식입니다. UniFi 연결이 끊겼을 때를 대비해 필요한지 판단합니다.
+- **잘못 등록된 MAC 2개를 고칠 것인가:** `D2-21-F9-1A-C1-BF`(Unknown AP (C1-BF))와 `0E-EA-14-12-ED-44`(Unknown AP-ED-44)입니다. UniFi 목록과 비교해서 실제 AP MAC으로 고치거나, 중복된 행을 지웁니다. 운영 데이터를 바꾸는 작업이라 운영자가 확인한 뒤에 진행합니다.
 
 ## 6. 시작 전에 준비할 것 (운영자)
 
