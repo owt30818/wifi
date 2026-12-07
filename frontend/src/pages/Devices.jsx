@@ -192,7 +192,7 @@ const Devices = () => {
     };
 
     const handleDelete = async (id) => {
-        if (!confirm('Are you sure you want to delete this device?')) return;
+        if (!confirm('이 기기를 삭제할까요?\n삭제하면 즉시 WiFi 접속이 끊기며 되돌릴 수 없습니다.')) return;
         try {
             await axios.delete(`/api/devices/${id}`);
             fetchDevices();
@@ -423,7 +423,7 @@ const Devices = () => {
 
     const handleBulkDelete = async () => {
         if (selectedDeviceIds.length === 0) return;
-        if (!confirm(`Delete ${selectedDeviceIds.length} devices? This cannot be undone.`)) return;
+        if (!confirm(`선택한 기기 ${selectedDeviceIds.length}개를 삭제할까요?\n삭제하면 즉시 WiFi 접속이 끊기며 되돌릴 수 없습니다.`)) return;
 
         try {
             await axios.delete('/api/devices/bulk', { data: { ids: selectedDeviceIds } });
@@ -431,28 +431,6 @@ const Devices = () => {
             fetchDevices();
         } catch (err) {
             alert('Bulk delete failed');
-        }
-    };
-
-    const handleDeleteAll = async () => {
-        // Since backend API for "Delete All" wasn't explicitly asked for backend-side optimization,
-        // we can filter IDs from frontend or implementation plan suggested looping if backend didn't have /all.
-        // Actually, let's use the bulk delete endpoint with ALL IDs from filteredDevices.
-        // This honours the user's "View List" -> "Delete All" context usually implies deleting what is visible or all?
-        // User asked for "Delete All" and "Delete Selected".
-        // Let's implement Delete All as "Delete All currently matching search" or just "Delete Everything"?
-        // Safe bet: Delete ALL Registered Devices.
-
-        if (!confirm('DANGER: This will delete ALL devices in the system. Are you sure?')) return;
-
-        // Pass all IDs
-        const allIds = devices.map(d => d.id);
-        try {
-            await axios.delete('/api/devices/bulk', { data: { ids: allIds } });
-            setSelectedDeviceIds([]);
-            fetchDevices();
-        } catch (err) {
-            alert('Delete all failed');
         }
     };
 
@@ -556,11 +534,6 @@ const Devices = () => {
                                 <Edit2 size={16} /> SSIDs ({selectedDeviceIds.length})
                             </button>
                         </>
-                    )}
-                    {isAdmin() && (
-                        <button className="glass-button danger" onClick={handleDeleteAll}>
-                            Delete All
-                        </button>
                     )}
                 </div>
             </div>
