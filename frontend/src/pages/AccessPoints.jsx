@@ -60,7 +60,7 @@ const AccessPoints = () => {
     };
 
     const openEdit = (ap) => {
-        setForm({ ...ap, mac_address: ap.mac_address || '' });
+        setForm({ ...ap, name: ap.portal_name ?? ap.name, mac_address: ap.mac_address || '' });
         setIsEdit(true);
         setError('');
         setShowModal(true);
@@ -115,8 +115,8 @@ const AccessPoints = () => {
                                         <span style={{ fontWeight: ap.id ? '600' : 'normal' }}>{ap.name}</span>
                                         {!ap.id && <span className="tag-warning">포털 미등록</span>}
                                     </div>
-                                    {ap.unifi && ap.portal_name && ap.unifi.name !== ap.name && (
-                                        <div className="text-muted small">UniFi: {ap.unifi.name}</div>
+                                    {ap.unifi && ap.portal_name && ap.portal_name !== ap.name && (
+                                        <div className="text-muted small">포털 이름: {ap.portal_name}</div>
                                     )}
                                 </td>
                                 <td><ApState state={ap.unifi?.state} /></td>
@@ -198,7 +198,9 @@ const AccessPoints = () => {
                                         value={form.name} onChange={e => setForm({ ...form, name: e.target.value })}
                                     />
                                     <div className="field-hint">
-                                        APs with the same name will be grouped in Dashboard stats.
+                                        {form.unifi
+                                            ? `UniFi에 연결된 AP라 화면에는 UniFi 이름(${form.unifi.name})이 표시됩니다. 이 이름은 UniFi에 연결되지 않을 때만 쓰입니다.`
+                                            : 'APs with the same name will be grouped in Dashboard stats.'}
                                     </div>
                                 </div>
                                 <div style={{ marginBottom: '1rem' }}>
