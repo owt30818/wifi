@@ -89,12 +89,27 @@ routes/access_points.js, routes/dashboard.js
   └─ AP 이름을 찾을 때: UniFi 조회표 → access_points → "Unknown AP"
 ```
 
-**설정** (`backend/.env`, git에 올리지 않음)
+**설정** (`backend/.env`, git에 올리지 않음. 형식은 `backend/.env.example` 참고)
 ```
-UNIFI_CONTROLLERS=[{"name":"udm-pro","url":"https://<UDM Pro IP>","apiKey":"..."},{"name":"os-server","url":"https://<UniFi OS Server IP>","apiKey":"...","caCert":"/etc/wifi-portal/unifi-os-server.pem"}]
+# UDM Pro
+UNIFI_UDM_URL=https://<UDM Pro IP>
+UNIFI_UDM_API_KEY=...
+UNIFI_UDM_CA_CERT=/etc/wifi-portal/udm-pro.pem
+UNIFI_UDM_SITE=
+
+# UniFi OS Server
+UNIFI_OS_SERVER_URL=https://<UniFi OS Server 주소>
+UNIFI_OS_SERVER_API_KEY=...
+UNIFI_OS_SERVER_CA_CERT=/etc/wifi-portal/unifi-os-server.pem
+UNIFI_OS_SERVER_SITE=
+
+UNIFI_TIMEOUT_MS=5000
+UNIFI_CACHE_SEC=60
 ```
-- 이 값이 없으면 연동 기능은 꺼지고, 지금 동작이 그대로 유지됩니다.
-- 사이트 ID는 `/v1/sites`로 자동으로 찾습니다. 사이트가 여러 개면 모두 조회합니다.
+- 컨트롤러가 두 대로 정해져 있으므로, JSON 하나에 몰아넣지 않고 컨트롤러마다 따로 칸을 둡니다. 손으로 채우기 쉽게 하려는 것입니다.
+- `*_URL`이나 `*_API_KEY`가 비어 있으면 그 컨트롤러 연동은 꺼지고, 지금 동작이 그대로 유지됩니다.
+- `*_URL`에는 `https://`를 포함해서 쓰고, 끝에 `/`를 붙이지 않습니다. 코드에서 `/proxy/network/integration/v1/...`을 붙입니다. 클라우드 경유일 때는 `https://api.ui.com/v1/connector/consoles/<consoleId>`를 씁니다.
+- `*_SITE`가 비어 있으면 `/v1/sites`로 찾은 모든 사이트를 조회합니다.
 
 **캐시와 클러스터**
 - 서버 프로세스(워커)마다 60초 동안 메모리에 보관합니다.
