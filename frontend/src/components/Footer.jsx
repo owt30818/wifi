@@ -7,7 +7,7 @@ const Footer = () => {
         <footer className="portal-footer">
             <div className="portal-footer-inner">
                 <span>&copy; {currentYear} WiFi Admin Portal. All rights reserved.</span>
-                <span>v{version}</span>
+                <span title="빌드 커밋 · 빌드 날짜">v{version} · {import.meta.env.VITE_BUILD_ID}</span>
             </div>
         </footer>
     );
