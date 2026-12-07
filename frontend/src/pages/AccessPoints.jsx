@@ -3,6 +3,24 @@ import axios from 'axios';
 import { Router, Server, MapPin, Edit2, Trash2, Plus } from 'lucide-react';
 import { formatMac } from '../utils/macUtils';
 import ApState from '../components/ApState';
+import { formatDuration } from '../utils/format';
+
+// ponytail: fixed warning thresholds (UniFi publishes none); tune here if they flag too much or too little
+const WARN = { retriesPct: 15, cpuPct: 80, memPct: 90, rebootSec: 3600 };
+const warnCls = (bad) => (bad ? 'text-warning' : undefined);
+
+const RadioCell = ({ radios }) => {
+    if (!radios?.length) return <span className="text-muted">-</span>;
+    return radios.map(r => (
+        <div key={r.frequencyGHz} className="small" style={{ whiteSpace: 'nowrap' }}>
+            {/* channel 0 / missing is not documented by the API: show "-" rather than guess "auto" */}
+            <b>{r.frequencyGHz}G</b> ch {r.channel || '-'}{r.channelWidthMHz ? `/${r.channelWidthMHz}` : ''}
+            {r.txRetriesPct != null && (
+                <span className={warnCls(r.txRetriesPct >= WARN.retriesPct)}> · 재전송 {r.txRetriesPct}%</span>
+            )}
+        </div>
+    ));
+};
 
 const AccessPoints = () => {
     const [aps, setAps] = useState([]);
@@ -97,8 +115,10 @@ const AccessPoints = () => {
                         <tr style={{ fontSize: '0.85rem' }}>
                             <th>이름</th>
                             <th>상태</th>
-                            <th>모델</th>
                             <th>현재 IP</th>
+                            <th>가동 시간</th>
+                            <th>CPU / 메모리</th>
+                            <th>라디오 (채널 · 재전송률)</th>
                             <th>펌웨어</th>
                             <th>MAC (포털 등록)</th>
                             <th>위치</th>
@@ -115,18 +135,31 @@ const AccessPoints = () => {
                                         <span style={{ fontWeight: ap.id ? '600' : 'normal' }}>{ap.name}</span>
                                         {!ap.id && <span className="tag-warning">포털 미등록</span>}
                                     </div>
+                                    {ap.unifi?.model && <div className="text-muted small">{ap.unifi.model}</div>}
                                     {ap.unifi && ap.portal_name && ap.portal_name !== ap.name && (
                                         <div className="text-muted small">포털 이름: {ap.portal_name}</div>
                                     )}
                                 </td>
                                 <td><ApState state={ap.unifi?.state} /></td>
-                                <td className="text-secondary">{ap.unifi?.model || '-'}</td>
                                 <td className="mono">
                                     {ap.unifi?.ip || ap.nas_ip_address || '-'}
                                     {ap.unifi?.ip && ap.nas_ip_address && ap.unifi.ip !== ap.nas_ip_address && (
                                         <div className="text-warning small">포털 등록 IP {ap.nas_ip_address}</div>
                                     )}
                                 </td>
+                                <td className={warnCls(ap.unifi?.state === 'ONLINE' && ap.unifi?.metrics?.uptimeSec < WARN.rebootSec)}>
+                                    {ap.unifi?.state === 'ONLINE' ? formatDuration(ap.unifi?.metrics?.uptimeSec) : '-'}
+                                </td>
+                                <td className="small" style={{ whiteSpace: 'nowrap' }}>
+                                    {ap.unifi?.metrics?.cpuPct != null ? (
+                                        <>
+                                            <span className={warnCls(ap.unifi.metrics.cpuPct >= WARN.cpuPct)}>{ap.unifi.metrics.cpuPct}%</span>
+                                            {' / '}
+                                            <span className={warnCls(ap.unifi.metrics.memPct >= WARN.memPct)}>{ap.unifi.metrics.memPct ?? '-'}%</span>
+                                        </>
+                                    ) : '-'}
+                                </td>
+                                <td><RadioCell radios={ap.unifi?.metrics?.radios} /></td>
                                 <td>
                                     {ap.unifi?.firmwareVersion || '-'}
                                     {ap.unifi?.firmwareUpdatable && <span className="tag-warning" style={{ marginLeft: '6px' }}>업데이트 가능</span>}

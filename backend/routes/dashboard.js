@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 const unifi = require('../services/unifi');
+
+const RECENT_REBOOT_SEC = 60 * 60; // ponytail: fixed 1h window; make it a setting if operators want another
 const { verifyToken, isAdmin } = require('../middleware/auth');
 
 // Simple In-memory Cache for Stats
@@ -82,10 +84,14 @@ router.get('/stats', verifyToken, isAdmin, async (req, res) => {
 router.get('/unifi', verifyToken, isAdmin, async (req, res) => {
     try {
         const { enabled, controllers, aps } = await unifi.getSnapshot();
-        const notOnline = aps
-            .filter(ap => ap.state !== 'ONLINE')
-            .map(({ controller, controllerLabel, id, name, model, ip, state }) => ({ key: `${controller}-${id}`, controller: controllerLabel, name, model, ip, state }));
-        res.json({ enabled, controllers, ap_total: aps.length, not_online: notOnline });
+        const brief = ({ controller, controllerLabel, id, name, model, ip, state, metrics }) =>
+            ({ key: `${controller}-${id}`, controller: controllerLabel, name, model, ip, state, uptimeSec: metrics?.uptimeSec ?? null });
+        const notOnline = aps.filter(ap => ap.state !== 'ONLINE').map(brief);
+        // "끊겨요" often means the AP restarted: flag ONLINE APs up for less than an hour.
+        const recentReboots = aps
+            .filter(ap => ap.state === 'ONLINE' && ap.metrics?.uptimeSec != null && ap.metrics.uptimeSec < RECENT_REBOOT_SEC)
+            .map(brief);
+        res.json({ enabled, controllers, ap_total: aps.length, not_online: notOnline, recent_reboots: recentReboots });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'UniFi status error' });

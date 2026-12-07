@@ -71,6 +71,27 @@ const collectPages = async (fetchPage) => {
     }
 };
 
+// Merge per-radio config (device detail) with per-radio stats (statistics/latest) by band.
+const buildMetrics = (stats, detail) => {
+    if (!stats && !detail) return null;
+    const bands = new Map();
+    for (const r of (detail?.interfaces?.radios || [])) {
+        bands.set(r.frequencyGHz, { frequencyGHz: r.frequencyGHz, channel: r.channel ?? null, channelWidthMHz: r.channelWidthMHz ?? null, wlanStandard: r.wlanStandard || null, txPowerMode: r.txPowerMode || null });
+    }
+    for (const r of (stats?.interfaces?.radios || [])) {
+        bands.set(r.frequencyGHz, { ...(bands.get(r.frequencyGHz) || { frequencyGHz: r.frequencyGHz }), txRetriesPct: r.txRetriesPct ?? null });
+    }
+    return {
+        uptimeSec: stats?.uptimeSec ?? null,
+        lastHeartbeatAt: stats?.lastHeartbeatAt || null,
+        cpuPct: stats?.cpuUtilizationPct ?? null,
+        memPct: stats?.memoryUtilizationPct ?? null,
+        uplinkRxBps: stats?.uplink?.rxRateBps ?? null,
+        uplinkTxBps: stats?.uplink?.txRateBps ?? null,
+        radios: [...bands.values()].sort((a, b) => a.frequencyGHz - b.frequencyGHz),
+    };
+};
+
 const describeError = (err) => {
     if (err.status === 401 || err.status === 403) return 'API 키 오류';
     if (err.code === 'ETIMEDOUT' || err.code === 'ECONNREFUSED' || err.code === 'EHOSTUNREACH' || err.code === 'ENOTFOUND') return '연결 불가';
@@ -132,6 +153,7 @@ const makeClient = ({ key, label, prefix }) => {
         const wantedSite = process.env[`${prefix}_SITE`];
         const sites = (await getAll('/v1/sites')).filter(s => !wantedSite || s.name === wantedSite || s.internalReference === wantedSite);
         const aps = [];
+        const fetches = [];
         for (const site of sites) {
             const devices = await getAll(`/v1/sites/${site.id}/devices?filter=${encodeURIComponent("features.contains('accessPoint')")}`);
             for (const d of devices) {
@@ -148,9 +170,16 @@ const makeClient = ({ key, label, prefix }) => {
                     state: d.state,
                     firmwareVersion: d.firmwareVersion || null,
                     firmwareUpdatable: d.firmwareUpdatable === true,
+                    metrics: null,
                 });
+                // Per-AP stats + radio config. One AP failing (e.g. offline) must not fail the whole list.
+                const ap = aps[aps.length - 1];
+                const base = `/v1/sites/${site.id}/devices/${d.id}`;
+                fetches.push(Promise.all([get(`${base}/statistics/latest`).catch(() => null), get(base).catch(() => null)])
+                    .then(([stats, detail]) => { ap.metrics = buildMetrics(stats, detail); }));
             }
         }
+        await Promise.all(fetches);
         return { version: info.applicationVersion, aps };
     };
 
@@ -234,4 +263,4 @@ const getSnapshot = async () => {
     return { enabled: list.length > 0, controllers, aps, ipIndex: buildIpIndex(aps) };
 };
 
-module.exports = { getSnapshot, displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, collectPages };
+module.exports = { getSnapshot, displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, collectPages, buildMetrics };

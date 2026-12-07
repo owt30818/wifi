@@ -1,6 +1,6 @@
 // Self-check for services/unifi.js matching rules. Run: node test_unifi.js (no controller or DB needed)
 const assert = require('assert');
-const { displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, collectPages } = require('./services/unifi');
+const { displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, collectPages, buildMetrics } = require('./services/unifi');
 
 assert.strictEqual(normalizeMac('d0:21:f9:6a:d1:51'), 'D0-21-F9-6A-D1-51');
 assert.strictEqual(normalizeMac('bad'), null);
@@ -29,6 +29,17 @@ assert.strictEqual(matchPortalAp({ nas_ip_address: '10.0.0.5' }, idx, aps).name,
 assert.strictEqual(matchPortalAp({ nas_ip_address: '1.2.3.4', mac_address: 'D0-21-F9-6A-D1-53' }, idx, aps).name, 'bssid');
 assert.strictEqual(matchPortalAp({ nas_ip_address: '1.2.3.4', mac_address: 'd0:21:f9:6a:d1:51' }, idx, aps).name, 'bssid');
 assert.strictEqual(matchPortalAp({ nas_ip_address: '1.2.3.4', mac_address: null }, idx, aps), null);
+
+// Metrics: radio config (detail) and radio stats merge by band; offline APs (empty stats) don't crash.
+const m = buildMetrics(
+    { uptimeSec: 60, cpuUtilizationPct: 1.1, memoryUtilizationPct: 36.4, uplink: { rxRateBps: 5, txRateBps: 6 }, interfaces: { radios: [{ frequencyGHz: 5, txRetriesPct: 5.8 }, { frequencyGHz: 2.4, txRetriesPct: 0 }] } },
+    { interfaces: { radios: [{ frequencyGHz: 2.4, channel: 1, channelWidthMHz: 20, wlanStandard: '802.11n' }, { frequencyGHz: 5, channel: 44, channelWidthMHz: 40, wlanStandard: '802.11ax' }] } });
+assert.deepStrictEqual(m.radios.map(r => [r.frequencyGHz, r.channel, r.txRetriesPct]), [[2.4, 1, 0], [5, 44, 5.8]]);
+assert.strictEqual(m.uptimeSec, 60);
+const off = buildMetrics({ uplink: {}, interfaces: { radios: [{ frequencyGHz: 5 }] } }, null);
+assert.strictEqual(off.uptimeSec, null);
+assert.strictEqual(off.radios[0].txRetriesPct, null);
+assert.strictEqual(buildMetrics(null, null), null);
 
 // Pagination: server caps pages at 2 (smaller than requested); every item must still be collected once.
 (async () => {
