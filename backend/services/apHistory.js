@@ -1,0 +1,102 @@
+/**
+ * AP metrics history. The official UniFi API only returns the latest value
+ * (statistics/latest), so the portal stores a sample per AP every 5 minutes
+ * in ap_metrics_history and keeps 30 days.
+ *
+ * Every cluster worker runs the timer; UNIQUE(ap_id, bucket) + INSERT IGNORE
+ * keeps exactly one row per AP per 5-minute bucket.
+ * Table: backend/migrate_ap_metrics_history.js (also in schema.sql).
+ */
+const db = require('../db');
+const unifi = require('./unifi');
+
+const BUCKET_MS = 5 * 60 * 1000;
+const RETENTION_DAYS = 30;
+const PRUNE_EVERY_MS = 60 * 60 * 1000;
+
+// Floor to the 5-minute bucket: 10:07:42 -> 10:05:00
+const bucketOf = (ms) => new Date(Math.floor(ms / BUCKET_MS) * BUCKET_MS);
+
+const band5 = (ap) => (ap.metrics?.radios || []).find(r => r.frequencyGHz === 5);
+
+// One row per AP, only from controllers that answered this round (never record stale values).
+const rowsFor = (snapshot, bucket) => {
+    const fresh = new Set(snapshot.controllers.filter(c => c.ok).map(c => c.key));
+    return snapshot.aps
+        .filter(ap => fresh.has(ap.controller) && ap.id)
+        .map(ap => [
+            ap.controller,
+            ap.id,
+            ap.name,
+            bucket,
+            ap.state,
+            band5(ap)?.txRetriesPct ?? null,
+            ap.clientCount ?? null,
+            ap.metrics?.cpuPct ?? null,
+            ap.metrics?.memPct ?? null,
+            ap.metrics?.uptimeSec ?? null,
+        ]);
+};
+
+let tableMissing = false;
+let lastPrune = 0;
+
+const recordOnce = async (now = Date.now()) => {
+    if (tableMissing) return 0;
+    const snapshot = await unifi.refreshAll();
+    const rows = rowsFor(snapshot, bucketOf(now));
+    if (!rows.length) return 0;
+    try {
+        const [res] = await db.query(
+            `INSERT IGNORE INTO ap_metrics_history
+               (controller, ap_id, ap_name, bucket, state, retries_5g, clients, cpu_pct, mem_pct, uptime_sec)
+             VALUES ?`, [rows]);
+        if (now - lastPrune > PRUNE_EVERY_MS) {
+            lastPrune = now;
+            await db.query('DELETE FROM ap_metrics_history WHERE bucket < NOW() - INTERVAL ? DAY LIMIT 50000', [RETENTION_DAYS]);
+        }
+        return res.affectedRows;
+    } catch (err) {
+        if (err.code === 'ER_NO_SUCH_TABLE') {
+            tableMissing = true;
+            console.error('[APHistory] table ap_metrics_history missing; run: node migrate_ap_metrics_history.js');
+            return 0;
+        }
+        throw err;
+    }
+};
+
+// Start in each worker. First run at the next bucket boundary + 20s, then every 5 minutes.
+const start = () => {
+    if (!unifi.isConfigured()) return;
+    const tick = () => recordOnce().catch(err => console.error('[APHistory]', err.message));
+    const delay = BUCKET_MS - (Date.now() % BUCKET_MS) + 20 * 1000;
+    setTimeout(() => {
+        tick();
+        setInterval(tick, BUCKET_MS).unref();
+    }, delay).unref();
+};
+
+// Range -> aggregation step: 24h raw 5-minute points, 7d hourly, 30d 6-hourly.
+const RANGES = {
+    '24h': { hours: 24, stepSec: 300 },
+    '7d': { hours: 24 * 7, stepSec: 3600 },
+    '30d': { hours: 24 * 30, stepSec: 6 * 3600 },
+};
+
+const query = async (apId, range) => {
+    const r = RANGES[range] || RANGES['24h'];
+    const [rows] = await db.query(
+        `SELECT FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(bucket) / ?) * ?) AS t,
+                ROUND(AVG(retries_5g), 1) AS retries_avg, MAX(retries_5g) AS retries_max,
+                ROUND(AVG(clients), 1) AS clients_avg, MAX(clients) AS clients_max,
+                ROUND(AVG(cpu_pct), 1) AS cpu_avg, ROUND(AVG(mem_pct), 1) AS mem_avg,
+                SUM(state <> 'ONLINE') AS not_online
+         FROM ap_metrics_history
+         WHERE ap_id = ? AND bucket >= NOW() - INTERVAL ? HOUR
+         GROUP BY t ORDER BY t`,
+        [r.stepSec, r.stepSec, apId, r.hours]);
+    return { range: RANGES[range] ? range : '24h', stepSec: r.stepSec, points: rows };
+};
+
+module.exports = { start, recordOnce, query, rowsFor, bucketOf, RANGES };

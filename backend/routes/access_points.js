@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 const unifi = require('../services/unifi');
+const apHistory = require('../services/apHistory');
 
 // Middleware
 const { verifyToken, isAdmin } = require('../middleware/auth');
@@ -105,6 +106,21 @@ router.get('/', verifyToken, isAdmin, async (req, res) => {
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Failed to fetch APs' });
+    }
+});
+
+/**
+ * GET /api/access-points/history/:unifiId?range=24h|7d|30d
+ * 5G retry rate, UniFi clients, CPU/memory over time for one UniFi AP.
+ */
+router.get('/history/:unifiId', verifyToken, isAdmin, async (req, res) => {
+    if (!/^[0-9a-f-]{36}$/i.test(req.params.unifiId)) return res.status(400).json({ error: 'Invalid AP id' });
+    try {
+        res.json(await apHistory.query(req.params.unifiId, req.query.range));
+    } catch (err) {
+        if (err.code === 'ER_NO_SUCH_TABLE') return res.json({ range: req.query.range || '24h', points: [], missingTable: true });
+        console.error(err);
+        res.status(500).json({ error: 'Failed to fetch AP history' });
     }
 });
 

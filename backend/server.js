@@ -88,6 +88,9 @@ if (cluster.isMaster) {
     app.use('/api/users', apiLimiter, userRoutes);
     app.use('/api/access-points', apiLimiter, accessPointsRouter);
     app.use('/api/troubleshoot', apiLimiter, require('./routes/troubleshoot'));
+
+    // Sample AP metrics every 5 minutes (no-op when UniFi is not configured)
+    require('./services/apHistory').start();
     app.use('/api/invitations', apiLimiter, invitationsRouter);
     app.use('/api/settings', apiLimiter, require('./routes/settings'));
 

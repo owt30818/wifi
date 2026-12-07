@@ -185,7 +185,9 @@ JWT_SECRET=your_secure_random_secret_key
 CORS_ORIGINS=http://localhost:3000
 ```
 
-**UniFi integration (optional, `backend/.env`):** `UNIFI_UDM_*` and `UNIFI_OS_SERVER_*` (`_URL`, `_API_KEY`, `_CA_CERT`, `_SITE`), see `backend/.env.example`. Empty URL/key = that controller is skipped. `backend/services/unifi.js` calls the official local Network Integration API (read-only GETs), caches 60s per worker, pins the controller cert. Self-checks: `node backend/test_unifi.js`, `node backend/test_troubleshoot.js`.
+**UniFi integration (optional, `backend/.env`):** `UNIFI_UDM_*` and `UNIFI_OS_SERVER_*` (`_URL`, `_API_KEY`, `_CA_CERT`, `_SITE`), see `backend/.env.example`. Empty URL/key = that controller is skipped. `backend/services/unifi.js` calls the official local Network Integration API (read-only GETs), caches 60s per worker, pins the controller cert. Self-checks: `node backend/test_unifi.js`, `node backend/test_troubleshoot.js`, `node backend/test_ap_history.js`.
+
+**AP metrics history:** the official API has no history, so `backend/services/apHistory.js` samples every AP every 5 minutes into `ap_metrics_history` (create with `node backend/migrate_ap_metrics_history.js`), keeps 30 days, dedups across cluster workers via `UNIQUE(ap_id, bucket)`. Read via `GET /api/access-points/history/:unifiId?range=24h|7d|30d`; charts are plain SVG (`frontend/src/components/MetricChart.jsx`).
 
 **Frontend `.env` (optional):**
 ```
