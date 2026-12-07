@@ -118,7 +118,7 @@ const AccessPoints = () => {
                             <th>현재 IP</th>
                             <th>가동 시간</th>
                             <th>CPU / 메모리</th>
-                            <th>라디오 (채널 · 재전송률)</th>
+                            <th>5G (채널 · 재전송률)</th>
                             <th>펌웨어</th>
                             <th>MAC (포털 등록)</th>
                             <th>위치</th>

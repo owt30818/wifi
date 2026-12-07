@@ -71,6 +71,10 @@ const collectPages = async (fetchPage) => {
     }
 };
 
+// The site does not use 2.4GHz, so its radios are left out everywhere (AP page, troubleshoot, diagnosis).
+// ponytail: fixed list; make it a setting if a band comes back into use
+const HIDDEN_BANDS_GHZ = [2.4];
+
 // Merge per-radio config (device detail) with per-radio stats (statistics/latest) by band.
 const buildMetrics = (stats, detail) => {
     if (!stats && !detail) return null;
@@ -88,7 +92,9 @@ const buildMetrics = (stats, detail) => {
         memPct: stats?.memoryUtilizationPct ?? null,
         uplinkRxBps: stats?.uplink?.rxRateBps ?? null,
         uplinkTxBps: stats?.uplink?.txRateBps ?? null,
-        radios: [...bands.values()].sort((a, b) => a.frequencyGHz - b.frequencyGHz),
+        radios: [...bands.values()]
+            .filter(r => !HIDDEN_BANDS_GHZ.includes(r.frequencyGHz))
+            .sort((a, b) => a.frequencyGHz - b.frequencyGHz),
     };
 };
 
