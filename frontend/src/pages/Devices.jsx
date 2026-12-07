@@ -566,47 +566,47 @@ const Devices = () => {
             </div>
 
             <div className="glass-panel" style={{ overflowX: 'auto' }}>
-                <table className="glass-table" style={{ borderCollapse: 'separate', borderSpacing: '0 2px' }}>
+                <table className="glass-table">
                     <thead>
                         <tr style={{ fontSize: '0.85rem' }}>
-                            <th style={{ width: '40px', paddingLeft: '1rem', padding: '0.5rem' }}>
+                            <th style={{ width: '40px' }}>
                                 <input
                                     type="checkbox"
                                     checked={currentItems.length > 0 && currentItems.every(d => selectedDeviceIds.includes(d.id))}
                                     onChange={toggleSelectAllPage}
                                 />
                             </th>
-                            <th style={{ padding: '0.5rem 0.8rem', cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('mac_address')}>
+                            <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('mac_address')}>
                                 MAC Address {sortConfig.key === 'mac_address' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                             </th>
-                            <th style={{ padding: '0.5rem 0.8rem', cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('alias')}>
+                            <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('alias')}>
                                 Alias {sortConfig.key === 'alias' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                             </th>
-                            <th style={{ padding: '0.5rem 0.8rem', cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('group_name')}>
+                            <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('group_name')}>
                                 Group {sortConfig.key === 'group_name' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                             </th>
-                            <th style={{ padding: '0.5rem 0.8rem' }}>Allowed SSIDs</th>
-                            <th style={{ padding: '0.5rem 0.8rem', cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('status')}>
+                            <th>Allowed SSIDs</th>
+                            <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('status')}>
                                 Status {sortConfig.key === 'status' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                             </th>
-                            <th style={{ padding: '0.5rem 0.8rem', cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('created_at')}>
+                            <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('created_at')}>
                                 Added Date {sortConfig.key === 'created_at' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                             </th>
-                            <th style={{ padding: '0.5rem 0.8rem' }}>Actions</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody style={{ fontSize: '0.9rem' }}>
                         {currentItems.map(device => (
                             <tr key={device.id} style={{ background: selectedDeviceIds.includes(device.id) ? 'rgba(56, 189, 248, 0.05)' : 'transparent' }}>
-                                <td style={{ paddingLeft: '1rem', padding: '0.2rem 0.5rem' }}>
+                                <td>
                                     <input
                                         type="checkbox"
                                         checked={selectedDeviceIds.includes(device.id)}
                                         onChange={() => toggleSelectDevice(device.id)}
                                     />
                                 </td>
-                                <td style={{ fontFamily: 'monospace', letterSpacing: '1px', padding: '0.2rem 0.8rem' }}>{device.mac_address}</td>
-                                <td style={{ padding: '0.2rem 0.8rem', fontWeight: '500' }} title={device.alias || ''}>
+                                <td style={{ fontFamily: 'monospace', letterSpacing: '1px' }}>{device.mac_address}</td>
+                                <td style={{ fontWeight: '500' }} title={device.alias || ''}>
                                     {device.owner_name ? (
                                         <span>
                                             {device.owner_name}
@@ -618,8 +618,8 @@ const Devices = () => {
                                         </span>
                                     ) : (device.alias || '-')}
                                 </td>
-                                <td style={{ padding: '0.2rem 0.8rem', color: '#94a3b8' }}>{device.group_name || '-'}</td>
-                                <td style={{ fontSize: '0.9em', color: '#94a3b8', padding: '0.2rem 0.8rem' }}>
+                                <td style={{ color: '#94a3b8' }}>{device.group_name || '-'}</td>
+                                <td style={{ fontSize: '0.9em', color: '#94a3b8' }}>
                                     {device.allowed_ssids ? device.allowed_ssids.split(',').map((s, i) => (
                                         <span key={i} style={{
                                             background: '#334155', padding: '1px 5px', borderRadius: '3px', margin: '0 4px 0 0', display: 'inline-block', fontSize: '0.85em'
@@ -628,13 +628,13 @@ const Devices = () => {
                                         </span>
                                     )) : <span style={{ opacity: 0.5 }}>All</span>}
                                 </td>
-                                <td style={{ padding: '0.2rem 0.8rem' }}>
+                                <td>
                                     <span className={`status-badge ${device.status === 'blocked' ? 'status-blocked' : 'status-allowed'}`} style={{ padding: '2px 8px', fontSize: '0.85em' }}>
                                         {device.status.toUpperCase()}
                                     </span>
                                 </td>
-                                <td style={{ padding: '0.2rem 0.8rem', color: '#94a3b8', fontSize: '0.85em' }}>{new Date(device.created_at).toLocaleDateString()}</td>
-                                <td style={{ padding: '0.2rem 0.8rem' }}>
+                                <td style={{ color: '#94a3b8', fontSize: '0.85em' }}>{new Date(device.created_at).toLocaleDateString()}</td>
+                                <td>
                                     <div style={{ display: 'flex', gap: '4px' }}>
                                         <button
                                             className={`glass-button secondary`}

@@ -80,35 +80,35 @@ const AccessPoints = () => {
             </div>
 
             <div className="glass-panel" style={{ overflowX: 'auto' }}>
-                <table className="glass-table" style={{ borderCollapse: 'separate', borderSpacing: '0 2px' }}>
+                <table className="glass-table">
                     <thead>
                         <tr style={{ fontSize: '0.85rem' }}>
-                            <th style={{ padding: '0.5rem 0.8rem' }}>Name</th>
-                            <th style={{ padding: '0.5rem 0.8rem' }}>MAC Address</th>
-                            <th style={{ padding: '0.5rem 0.8rem' }}>Location</th>
-                            <th style={{ padding: '0.5rem 0.8rem' }}>Active Clients</th>
-                            <th style={{ padding: '0.5rem 0.8rem' }}>Actions</th>
+                            <th>Name</th>
+                            <th>MAC Address</th>
+                            <th>Location</th>
+                            <th>Active Clients</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         {aps.map((ap, idx) => (
                             <tr key={idx} style={{ background: 'transparent' }}>
-                                <td style={{ padding: '0.2rem 0.8rem' }}>
+                                <td>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                         <Router size={16} color={ap.id ? "#10b981" : "#94a3b8"} />
                                         <span style={{ fontWeight: ap.id ? '600' : 'normal' }}>{ap.name}</span>
                                         {!ap.id && <span style={{ fontSize: '0.8em', color: '#f59e0b', background: 'rgba(245,158,11,0.1)', padding: '2px 6px', borderRadius: '4px' }}>New</span>}
                                     </div>
                                 </td>
-                                <td style={{ fontFamily: 'monospace', letterSpacing: '1px', padding: '0.2rem 0.8rem' }}>{ap.mac_address}</td>
-                                <td style={{ padding: '0.2rem 0.8rem' }}>
+                                <td style={{ fontFamily: 'monospace', letterSpacing: '1px' }}>{ap.mac_address}</td>
+                                <td>
                                     {ap.location && (
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#94a3b8' }}>
                                             <MapPin size={14} /> {ap.location}
                                         </div>
                                     )}
                                 </td>
-                                <td style={{ padding: '0.2rem 0.8rem' }}>
+                                <td>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                         <span style={{
                                             display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%',
@@ -117,7 +117,7 @@ const AccessPoints = () => {
                                         {ap.active_clients}
                                     </div>
                                 </td>
-                                <td style={{ padding: '0.2rem 0.8rem' }}>
+                                <td>
                                     {ap.id ? (
                                         <div style={{ display: 'flex', gap: '4px' }}>
                                             <button
@@ -165,7 +165,7 @@ const AccessPoints = () => {
                                     marginBottom: '1rem',
                                     fontSize: '0.9rem'
                                 }}>
-                                    ⚠️ {error}
+                                    {error}
                                 </div>
                             )}
                             <form onSubmit={handleSubmit}>

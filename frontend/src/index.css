@@ -4,13 +4,13 @@
 }
 
 :root {
-  --bg-gradient: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
-  --glass-bg: rgba(255, 255, 255, 0.05);
-  --glass-border: rgba(255, 255, 255, 0.1);
-  --glass-highlight: rgba(255, 255, 255, 0.15);
+  --bg: #0b0f14;
+  --surface: #111827;
+  --glass-bg: var(--surface);
+  --glass-border: #1f2937;
+  --glass-highlight: #374151;
   --accent-color: #38bdf8; /* Sky 400 */
-  --accent-glow: 0 0 20px rgba(56, 189, 248, 0.5);
-  --text-primary: #f8fafc;
+  --text-primary: #e5e7eb;
   --text-secondary: #94a3b8;
   --danger: #f43f5e;
   --success: #10b981;
@@ -18,8 +18,9 @@
 
 body {
   margin: 0;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  background: var(--bg-gradient);
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Noto Sans KR', sans-serif;
+  font-size: 14px;
+  background: var(--bg);
   color: var(--text-primary);
   min-height: 100vh;
   overflow-x: hidden;
@@ -31,58 +32,60 @@ body {
   flex-direction: column;
 }
 
-/* Glassmorphism Utilities */
+/* ponytail: class names kept from the glass era so no JSX had to change */
 .glass-panel {
-  background: var(--glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--surface);
   border: 1px solid var(--glass-border);
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
-  border-radius: 16px;
+  border-radius: 4px;
 }
 
 .glass-input {
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--bg);
   border: 1px solid var(--glass-border);
-  color: white;
-  padding: 12px 16px;
-  border-radius: 8px;
+  color: var(--text-primary);
+  padding: 8px 10px;
+  border-radius: 4px;
   width: 100%;
   box-sizing: border-box;
-  font-size: 1rem;
-  transition: all 0.3s ease;
+  font-size: 14px;
 }
 
 .glass-input:focus {
   outline: none;
   border-color: var(--accent-color);
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
 }
 
 .glass-button {
-  background: linear-gradient(135deg, rgba(56, 189, 248, 0.8), rgba(37, 99, 235, 0.8));
-  border: none;
+  background: #0369a1;
+  border: 1px solid #0369a1;
   color: white;
-  padding: 12px 24px;
-  border-radius: 8px;
-  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: 4px;
+  font-weight: 500;
   cursor: pointer;
-  transition: all 0.3s ease;
-  backdrop-filter: blur(4px);
 }
 
 .glass-button:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--accent-glow);
+  background: #0284c7;
 }
 
 .glass-button.secondary {
-  background: rgba(255, 255, 255, 0.1);
+  background: transparent;
+  border-color: var(--glass-highlight);
+  color: var(--text-primary);
+}
+
+.glass-button.secondary:hover {
+  background: var(--glass-border);
 }
 
 .glass-button.danger {
-  background: rgba(244, 63, 94, 0.8);
-  box-shadow: 0 0 15px rgba(244, 63, 94, 0.3);
+  background: #be123c;
+  border-color: #be123c;
+}
+
+.glass-button.danger:hover {
+  background: #e11d48;
 }
 
 .page-container {
@@ -107,23 +110,25 @@ h1, h2, h3 {
 
 .glass-table th {
   text-align: left;
-  padding: 1rem;
-  border-bottom: 2px solid var(--glass-border);
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--glass-highlight);
   color: var(--text-secondary);
   font-weight: 500;
-  text-transform: uppercase;
-  font-size: 0.875rem;
 }
 
 .glass-table td {
-  padding: 1rem;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--glass-border);
 }
 
+.glass-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
 .status-badge {
-  padding: 4px 12px;
-  border-radius: 9999px;
-  font-size: 0.875rem;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
   font-weight: 500;
 }
 
@@ -143,59 +148,9 @@ h1, h2, h3 {
 .portal-footer {
   margin-top: auto;
   border-top: 1px solid var(--glass-border);
-  background: rgba(15, 23, 42, 0.5);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  padding: 1.5rem 0;
-  width: 100%;
-}
-
-.footer-content {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 0 2rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 1rem;
-}
-
-.footer-section {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  padding: 1rem 2rem;
   color: var(--text-secondary);
-  font-size: 0.875rem;
-}
-
-.version-badge {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  background: rgba(255, 255, 255, 0.05);
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--glass-border);
-}
-
-.badge-icon {
-  color: var(--accent-color);
-}
-
-.status-indicator {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  font-weight: 500;
-}
-
-.status-indicator.healthy {
-  color: var(--success);
-}
-
-.status-indicator.error {
-  color: var(--danger);
+  font-size: 12px;
 }
 
 @media (max-width: 640px) {
@@ -205,12 +160,6 @@ h1, h2, h3 {
 
   .glass-table th,
   .glass-table td {
-    padding: 0.625rem 0.75rem;
     white-space: nowrap;
-  }
-
-  .footer-content {
-    flex-direction: column;
-    text-align: center;
   }
 }

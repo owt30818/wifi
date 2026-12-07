@@ -83,7 +83,7 @@ const Navbar = () => {
                 <span style={{ color: '#94a3b8', fontSize: '0.9rem' }}>{user?.username}</span>
                 <button
                     onClick={logout}
-                    className="glass-button danger"
+                    className="glass-button secondary"
                     style={{ padding: '8px 16px', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '6px' }}
                 >
                     <LogOut size={16} />

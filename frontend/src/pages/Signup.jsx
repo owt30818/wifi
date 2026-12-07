@@ -99,7 +99,7 @@ const Signup = () => {
 
                 {invitationInfo && (
                     <div style={{ background: 'rgba(56, 189, 248, 0.1)', border: '1px solid rgba(56, 189, 248, 0.3)', color: '#38bdf8', padding: '12px', borderRadius: '8px', marginBottom: '1.5rem', fontSize: '0.85rem' }}>
-                        <div style={{ fontWeight: 500, marginBottom: '4px' }}>📨 {invitationInfo.name || '초대 링크'}</div>
+                        <div style={{ fontWeight: 500, marginBottom: '4px' }}>{invitationInfo.name || '초대 링크'}</div>
                         {invitationInfo.group_name && <div>그룹: {invitationInfo.group_name}</div>}
                         {invitationInfo.allowed_ssids && <div>SSID: {invitationInfo.allowed_ssids}</div>}
                     </div>

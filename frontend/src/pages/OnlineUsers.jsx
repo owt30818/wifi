@@ -130,55 +130,55 @@ const OnlineUsers = () => {
             </div>
 
             <div className="glass-panel" style={{ overflowX: 'auto' }}>
-                <table className="glass-table" style={{ borderCollapse: 'separate', borderSpacing: '0 2px' }}>
+                <table className="glass-table">
                     <thead>
                         <tr style={{ fontSize: '0.85rem' }}>
-                            <th style={{ width: '40px', paddingLeft: '1rem' }}></th>
-                            <th style={{ padding: '0.5rem 0.8rem', cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('alias')}>
+                            <th style={{ width: '40px' }}></th>
+                            <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('alias')}>
                                 Name / Alias {sortConfig.key === 'alias' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                             </th>
-                            <th style={{ padding: '0.5rem 0.8rem', cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('mac_address')}>
+                            <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('mac_address')}>
                                 MAC Address {sortConfig.key === 'mac_address' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                             </th>
-                            <th style={{ padding: '0.5rem 0.8rem', cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('ip_address')}>
+                            <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('ip_address')}>
                                 IP Address {sortConfig.key === 'ip_address' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                             </th>
-                            <th style={{ padding: '0.5rem 0.8rem', cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('ap_name')}>
+                            <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('ap_name')}>
                                 AP / SSID {sortConfig.key === 'ap_name' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                             </th>
-                            <th style={{ padding: '0.5rem 0.8rem', cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('status')}>
+                            <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('status')}>
                                 Status {sortConfig.key === 'status' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                             </th>
-                            <th style={{ padding: '0.5rem 0.8rem', cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('start_time')}>
+                            <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('start_time')}>
                                 Connected Since {sortConfig.key === 'start_time' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                             </th>
-                            <th style={{ padding: '0.5rem 0.8rem' }}>Actions</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody style={{ fontSize: '0.9rem' }}>
                         {sessions.map((session, idx) => (
                             <tr key={idx}>
-                                <td style={{ paddingLeft: '1rem' }}>
-                                    <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#10b981', boxShadow: '0 0 10px rgba(16, 185, 129, 0.5)', margin: '0 auto' }}></div>
+                                <td>
+                                    <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#10b981', margin: '0 auto' }}></div>
                                 </td>
-                                <td style={{ padding: '0.4rem 0.8rem', fontWeight: '500' }}>{session.alias || session.username}</td>
-                                <td style={{ padding: '0.4rem 0.8rem', fontFamily: 'monospace', letterSpacing: '0.5px' }}>{session.mac_address}</td>
-                                <td style={{ padding: '0.4rem 0.8rem', color: '#38bdf8' }}>{session.ip_address}</td>
-                                <td style={{ padding: '0.4rem 0.8rem' }}>
+                                <td style={{ fontWeight: '500' }}>{session.alias || session.username}</td>
+                                <td style={{ fontFamily: 'monospace', letterSpacing: '0.5px' }}>{session.mac_address}</td>
+                                <td style={{ color: '#38bdf8' }}>{session.ip_address}</td>
+                                <td>
                                     <div style={{ display: 'flex', flexDirection: 'column' }}>
                                         <span style={{ fontSize: '0.9rem' }}>{session.ap_name || 'Unknown AP'}</span>
                                         <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>SSID: {session.ssid}</span>
                                     </div>
                                 </td>
-                                <td style={{ padding: '0.4rem 0.8rem' }}>
+                                <td>
                                     <span className={`status-badge ${session.status === 'blocked' ? 'status-blocked' : 'status-allowed'}`} style={{ padding: '2px 8px', fontSize: '0.85em' }}>
                                         {session.status ? session.status.toUpperCase() : 'UNKNOWN'}
                                     </span>
                                 </td>
-                                <td style={{ padding: '0.4rem 0.8rem', color: '#94a3b8', fontSize: '0.85em' }}>
+                                <td style={{ color: '#94a3b8', fontSize: '0.85em' }}>
                                     {new Date(session.start_time).toLocaleString()}
                                 </td>
-                                <td style={{ padding: '0.4rem 0.8rem' }}>
+                                <td>
                                     <a href={`/devices?search=${session.mac_address}&searchType=mac`} className="glass-button secondary" style={{ padding: '6px', borderRadius: '8px', display: 'inline-flex' }} title="View Device Details">
                                         <Eye size={16} />
                                     </a>
