@@ -84,7 +84,7 @@ router.get('/unifi', verifyToken, isAdmin, async (req, res) => {
         const { enabled, controllers, aps } = await unifi.getSnapshot();
         const notOnline = aps
             .filter(ap => ap.state !== 'ONLINE')
-            .map(({ controllerLabel, name, model, ip, state }) => ({ controller: controllerLabel, name, model, ip, state }));
+            .map(({ controller, controllerLabel, id, name, model, ip, state }) => ({ key: `${controller}-${id}`, controller: controllerLabel, name, model, ip, state }));
         res.json({ enabled, controllers, ap_total: aps.length, not_online: notOnline });
     } catch (err) {
         console.error(err);

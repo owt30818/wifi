@@ -66,8 +66,9 @@ const AccessPoints = () => {
         setShowModal(true);
     };
 
-    const openAdd = (presetMac = '') => {
-        setForm({ id: null, mac_address: presetMac, name: '', location: '' });
+    // From a UniFi-only row, prefill its MAC, current IP and name so the new row matches that AP
+    const openAdd = (ap = {}) => {
+        setForm({ id: null, mac_address: ap.mac_address || '', nas_ip_address: ap.nas_ip_address || '', name: ap.name || '', location: '' });
         setIsEdit(false);
         setError('');
         setShowModal(true);
@@ -80,7 +81,7 @@ const AccessPoints = () => {
                     <h1 style={{ marginBottom: '4px' }}>AP 관리</h1>
                     {controllers.map(c => (
                         <div key={c.key} className={c.ok ? 'text-secondary small' : 'text-danger small'}>
-                            {c.label}: {c.ok ? `연결됨 · Network ${c.version} · AP ${c.apCount}대` : `연결 실패 (${c.error})`}
+                            {c.label}: {c.ok ? `연결됨 · Network ${c.version || '-'} · AP ${c.apCount}대` : `연결 실패 (${c.error})`}
                             {c.updatedAt && ` · 마지막 갱신 ${new Date(c.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
                         </div>
                     ))}
@@ -166,7 +167,7 @@ const AccessPoints = () => {
                                             </button>
                                         </div>
                                     ) : (
-                                        <button className="glass-button secondary" style={{ fontSize: '0.85em', padding: '4px 12px' }} onClick={() => openAdd(ap.mac_address || '')}>
+                                        <button className="glass-button secondary" style={{ fontSize: '0.85em', padding: '4px 12px' }} onClick={() => openAdd(ap)}>
                                             등록
                                         </button>
                                     )}

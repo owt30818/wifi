@@ -1,6 +1,6 @@
 // Self-check for services/unifi.js matching rules. Run: node test_unifi.js (no controller or DB needed)
 const assert = require('assert');
-const { displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus } = require('./services/unifi');
+const { displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, collectPages } = require('./services/unifi');
 
 assert.strictEqual(normalizeMac('d0:21:f9:6a:d1:51'), 'D0-21-F9-6A-D1-51');
 assert.strictEqual(normalizeMac('bad'), null);
@@ -29,4 +29,15 @@ assert.strictEqual(matchPortalAp({ nas_ip_address: '1.2.3.4', mac_address: 'D0-2
 assert.strictEqual(matchPortalAp({ nas_ip_address: '1.2.3.4', mac_address: 'd0:21:f9:6a:d1:51' }, idx, aps).name, 'bssid');
 assert.strictEqual(matchPortalAp({ nas_ip_address: '1.2.3.4', mac_address: null }, idx, aps), null);
 
-console.log('ok: unifi matching rules');
+// Pagination: server caps pages at 2 (smaller than requested); every item must still be collected once.
+(async () => {
+    const all = Array.from({ length: 5 }, (_, i) => i);
+    const offsets = [];
+    const got = await collectPages(async (offset) => { offsets.push(offset); return { data: all.slice(offset, offset + 2), totalCount: all.length }; });
+    assert.deepStrictEqual(got, all);
+    assert.deepStrictEqual(offsets, [0, 2, 4]);
+    // no totalCount -> stop after the first page; empty page -> stop
+    assert.deepStrictEqual(await collectPages(async () => ({ data: [1, 2] })), [1, 2]);
+    assert.deepStrictEqual(await collectPages(async () => ({ data: [], totalCount: 9 })), []);
+    console.log('ok: unifi matching rules + pagination');
+})().catch(e => { console.error(e); process.exit(1); });

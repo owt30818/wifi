@@ -38,7 +38,7 @@ const Dashboard = () => {
                 <Link to="/devices"><b>{stats.total_devices}</b>대 등록</Link>
                 <span className={stats.blocked_devices > 0 ? 'text-danger' : undefined}><b>{stats.blocked_devices}</b>대 차단</span>
                 <span>FreeRADIUS <b className={radiusOk ? 'text-success' : 'text-danger'}>{radiusOk ? '정상' : '중지됨'}</b></span>
-                {unifi.enabled && (
+                {unifi.controllers.some(c => c.updatedAt) && (
                     <Link to="/access-points" className={unifi.not_online.length > 0 ? 'text-danger' : undefined}>
                         <b>{unifi.not_online.length}</b>대 AP 이상
                     </Link>
@@ -61,7 +61,7 @@ const Dashboard = () => {
                         <thead><tr><th>AP</th><th>상태</th><th>마지막 IP</th><th>컨트롤러</th></tr></thead>
                         <tbody>
                             {unifi.not_online.map(ap => (
-                                <tr key={ap.controller + ap.name}>
+                                <tr key={ap.key}>
                                     <td>{ap.name} <span className="text-muted small">{ap.model}</span></td>
                                     <td><ApState state={ap.state} /></td>
                                     <td className="mono">{ap.ip || '-'}</td>

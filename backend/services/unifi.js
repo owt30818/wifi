@@ -7,6 +7,7 @@
  */
 const https = require('https');
 const fs = require('fs');
+const net = require('net');
 const { X509Certificate } = require('crypto');
 
 const CONTROLLERS = [
@@ -58,6 +59,19 @@ const matchPortalAp = (row, ipIndex, aps) => {
     return aps.find(ap => ap.mac && (ap.mac === mac || macPlus(ap.mac, 2) === mac)) || null;
 };
 
+// offset/limit pagination (limit defaults to 25, max 200). Advances by what the server
+// actually returned, so a smaller server-side cap never skips items.
+const collectPages = async (fetchPage) => {
+    const items = [];
+    for (let offset = 0; ;) {
+        const page = await fetchPage(offset);
+        const data = page.data || [];
+        items.push(...data);
+        offset += data.length;
+        if (!data.length || items.length >= (page.totalCount ?? items.length)) return items;
+    }
+};
+
 const describeError = (err) => {
     if (err.status === 401 || err.status === 403) return 'API 키 오류';
     if (err.code === 'ETIMEDOUT' || err.code === 'ECONNREFUSED' || err.code === 'EHOSTUNREACH' || err.code === 'ENOTFOUND') return '연결 불가';
@@ -75,10 +89,14 @@ const makeClient = ({ key, label, prefix }) => {
     if (caPath) {
         const pem = fs.readFileSync(caPath);
         agentOptions.ca = pem;
-        // Self-signed UniFi certs name "unifi.local", not the IP we connect to: verify against the cert's own name.
-        const san = new X509Certificate(pem).subjectAltName || '';
-        const dns = (san.match(/DNS:([^,\s]+)/) || [])[1];
-        if (dns) agentOptions.servername = dns;
+        // Self-signed UniFi certs name "unifi.local", not the IP we connect to. Only when the URL is an IP,
+        // verify against the pinned cert's own name (SAN DNS, else CN). A hostname URL is verified as usual.
+        if (net.isIP(new URL(baseUrl).hostname)) {
+            const cert = new X509Certificate(pem);
+            const name = ((cert.subjectAltName || '').match(/DNS:([^,\s]+)/) || [])[1]
+                || ((cert.subject || '').match(/CN=([^\n,]+)/) || [])[1];
+            if (name) agentOptions.servername = name.trim();
+        }
     }
     const agent = new https.Agent(agentOptions);
 
@@ -88,8 +106,10 @@ const makeClient = ({ key, label, prefix }) => {
             headers: { 'X-API-Key': apiKey, Accept: 'application/json' },
             timeout: timeoutMs(),
         }, (res) => {
+            res.setEncoding('utf8'); // AP/site names can be Korean; don't split multi-byte chars across chunks
             let body = '';
             res.on('data', c => { body += c; });
+            res.on('error', reject);
             res.on('end', () => {
                 if (res.statusCode === 200) {
                     try { return resolve(JSON.parse(body)); } catch (e) { return reject(e); }
@@ -103,15 +123,9 @@ const makeClient = ({ key, label, prefix }) => {
         req.on('error', reject);
     });
 
-    // offset/limit pagination: limit defaults to 25, max 200
-    const getAll = async (path) => {
+    const getAll = (path) => {
         const sep = path.includes('?') ? '&' : '?';
-        const items = [];
-        for (let offset = 0; ; offset += 200) {
-            const page = await get(`${path}${sep}limit=200&offset=${offset}`);
-            items.push(...(page.data || []));
-            if (!page.count || items.length >= (page.totalCount ?? items.length)) return items;
-        }
+        return collectPages(offset => get(`${path}${sep}limit=200&offset=${offset}`));
     };
 
     const fetchAps = async () => {
@@ -146,25 +160,39 @@ const makeClient = ({ key, label, prefix }) => {
 
 // Per-worker cache. ponytail: each cluster worker polls on its own (2 workers x 2 controllers per minute); move to the master or DB if workers grow.
 let clients;
+let clientsBuiltAt = 0;
 const state = new Map(); // key -> { aps, version, updatedAt, error, errorAt, inflight }
 
+// Built once; rebuilt after the cache period while one has a config error (e.g. the CA file was missing at startup).
 const getClients = () => {
-    if (!clients) {
+    const retry = clients && clients.some(c => c.configError) && Date.now() - clientsBuiltAt > cacheMs();
+    if (!clients || retry) {
+        clientsBuiltAt = Date.now();
         clients = CONTROLLERS.map(c => {
             try { return makeClient(c); } catch (e) {
                 console.error(`[UniFi] ${c.label} config error: ${e.message}`);
-                return { key: c.key, label: c.label, configError: e.message };
+                const caMissing = e.code === 'ENOENT';
+                return { key: c.key, label: c.label, configError: caMissing ? '인증서 파일 없음' : '설정 오류' };
             }
         }).filter(Boolean);
     }
     return clients;
 };
 
+// The socket timeout is per request and a refresh makes several, so also cap the whole refresh.
+const withDeadline = (promise, ms) => {
+    let timer;
+    const deadline = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Object.assign(new Error(`refresh exceeded ${ms}ms`), { code: 'ETIMEDOUT' })), ms);
+    });
+    return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+};
+
 const refresh = (client) => {
     const s = state.get(client.key) || {};
     state.set(client.key, s);
     if (s.inflight) return s.inflight;
-    s.inflight = client.fetchAps()
+    s.inflight = withDeadline(client.fetchAps(), timeoutMs() * 2)
         .then(({ version, aps }) => Object.assign(s, { aps, version, updatedAt: new Date(), error: null }))
         .catch(err => {
             s.error = describeError(err);
@@ -197,7 +225,7 @@ const getSnapshot = async () => {
             key: c.key,
             label: c.label,
             ok: !c.configError && !s.error && !!s.updatedAt,
-            error: c.configError ? '설정 오류' : (s.error || null),
+            error: c.configError || s.error || null,
             version: s.version || null,
             updatedAt: s.updatedAt || null,
             apCount: (s.aps || []).length,
@@ -207,4 +235,4 @@ const getSnapshot = async () => {
     return { enabled: list.length > 0, controllers, aps, ipIndex: buildIpIndex(aps) };
 };
 
-module.exports = { getSnapshot, displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, isPlaceholderName };
+module.exports = { getSnapshot, displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, isPlaceholderName, collectPages };
