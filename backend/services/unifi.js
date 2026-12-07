@@ -289,4 +289,12 @@ const getSnapshot = async () => {
     return { enabled: list.length > 0, controllers, aps, ipIndex: buildIpIndex(aps), clientsByMac };
 };
 
-module.exports = { getSnapshot, displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, collectPages, buildMetrics };
+// Force a fresh fetch from every controller (used by the 5-minute history recorder).
+const refreshAll = async () => {
+    await Promise.all(getClients().filter(c => !c.configError).map(refresh));
+    return getSnapshot();
+};
+
+const isConfigured = () => getClients().length > 0;
+
+module.exports = { getSnapshot, refreshAll, isConfigured, displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, collectPages, buildMetrics };

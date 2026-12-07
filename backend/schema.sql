@@ -61,6 +61,23 @@ CREATE TABLE IF NOT EXISTS access_points (
     UNIQUE KEY uniq_ap_nas_ip_address (nas_ip_address)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- AP metrics sampled every 5 minutes from UniFi, kept 30 days (backend/services/apHistory.js)
+CREATE TABLE IF NOT EXISTS ap_metrics_history (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    controller VARCHAR(20) NOT NULL,
+    ap_id CHAR(36) NOT NULL,
+    ap_name VARCHAR(100) NULL,
+    bucket DATETIME NOT NULL,
+    state VARCHAR(30) NULL,
+    retries_5g DECIMAL(5,2) NULL,
+    clients SMALLINT UNSIGNED NULL,
+    cpu_pct DECIMAL(5,2) NULL,
+    mem_pct DECIMAL(5,2) NULL,
+    uptime_sec INT UNSIGNED NULL,
+    UNIQUE KEY uniq_ap_bucket (ap_id, bucket),
+    KEY idx_bucket (bucket)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Initial admin user (password: admin123)
 -- You should change this in production!
 INSERT IGNORE INTO portal_admins (username, password_hash) 

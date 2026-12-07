@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import axios from 'axios';
 import { Router, Server, MapPin, Edit2, Trash2, Plus } from 'lucide-react';
 import { formatMac } from '../utils/macUtils';
 import ApState from '../components/ApState';
+import ApHistory from '../components/ApHistory';
 import { formatDuration } from '../utils/format';
 
 // ponytail: fixed warning thresholds (UniFi publishes none); tune here if they flag too much or too little
@@ -24,6 +25,7 @@ const RadioCell = ({ radios }) => {
 
 const AccessPoints = () => {
     const [aps, setAps] = useState([]);
+    const [openHistory, setOpenHistory] = useState(null); // UniFi AP id whose history is shown
     const [isLoading, setIsLoading] = useState(true);
     const [showModal, setShowModal] = useState(false);
     const [form, setForm] = useState({ id: null, mac_address: '', name: '', location: '' });
@@ -128,11 +130,18 @@ const AccessPoints = () => {
                     </thead>
                     <tbody>
                         {aps.map((ap, idx) => (
-                            <tr key={ap.id ?? `unifi-${ap.unifi?.id ?? idx}`}>
+                            <Fragment key={ap.id ?? `unifi-${ap.unifi?.id ?? idx}`}>
+                            <tr>
                                 <td>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                         <Router size={16} color={ap.id ? 'var(--success)' : 'var(--text-secondary)'} />
-                                        <span style={{ fontWeight: ap.id ? '600' : 'normal' }}>{ap.name}</span>
+                                        {ap.unifi?.id ? (
+                                            <button type="button" className="link-button" style={{ fontWeight: ap.id ? '600' : 'normal' }}
+                                                aria-expanded={openHistory === ap.unifi.id} title="기록 보기"
+                                                onClick={() => setOpenHistory(openHistory === ap.unifi.id ? null : ap.unifi.id)}>
+                                                {ap.name} <span className="text-muted small">{openHistory === ap.unifi.id ? '▲' : '▼'}</span>
+                                            </button>
+                                        ) : <span style={{ fontWeight: ap.id ? '600' : 'normal' }}>{ap.name}</span>}
                                         {!ap.id && <span className="tag-warning">포털 미등록</span>}
                                     </div>
                                     {ap.unifi?.model && <div className="text-muted small">{ap.unifi.model}</div>}
@@ -207,6 +216,12 @@ const AccessPoints = () => {
                                     )}
                                 </td>
                             </tr>
+                            {openHistory && openHistory === ap.unifi?.id && (
+                                <tr className="history-row">
+                                    <td colSpan="11"><ApHistory apId={ap.unifi.id} /></td>
+                                </tr>
+                            )}
+                            </Fragment>
                         ))}
                     </tbody>
                 </table>

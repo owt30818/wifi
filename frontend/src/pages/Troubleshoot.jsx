@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { Search } from 'lucide-react';
 import ApState from '../components/ApState';
+import ApHistory from '../components/ApHistory';
 import { formatDuration } from '../utils/format';
 
 const LEVEL = {
@@ -110,6 +111,7 @@ const Troubleshoot = () => {
                         <section className="glass-panel">
                             <header className="panel-header"><h3>연결된 AP</h3>{report.ap && <Link to="/access-points">AP 관리 →</Link>}</header>
                             {report.ap ? (
+                                <>
                                 <table className="glass-table"><tbody>
                                     <tr><th>AP</th><td>{report.ap.name} <span className="text-muted small">{report.ap.controller}</span></td></tr>
                                     <tr><th>상태</th><td><ApState state={report.ap.state} /> {m?.uptimeSec != null && <span className="text-secondary small">가동 {formatDuration(m.uptimeSec)}</span>}</td></tr>
@@ -117,6 +119,8 @@ const Troubleshoot = () => {
                                     <tr><th>라디오</th><td className="small">{(m?.radios || []).map(r => `${r.frequencyGHz}G ch ${r.channel || '-'} · 재전송 ${r.txRetriesPct ?? '-'}%`).join(' / ') || '-'}</td></tr>
                                     <tr><th>UniFi 접속 기기</th><td>{report.ap.clientCount ?? '-'}대</td></tr>
                                 </tbody></table>
+                                {report.ap.id && <div style={{ padding: '8px 12px' }}><ApHistory apId={report.ap.id} /></div>}
+                                </>
                             ) : <div className="text-muted" style={{ padding: '12px' }}>연결된 AP를 찾지 못했습니다{report.unifi_enabled ? '' : ' (UniFi 연동 꺼짐)'}</div>}
                         </section>
 

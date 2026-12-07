@@ -111,7 +111,7 @@ router.get('/device/:mac', verifyToken, isAdmin, async (req, res) => {
             auths: auths.slice(0, 10),
             auth_summary: { looked_at: auths.length, rejects: auths.filter(a => a.reply === 'Access-Reject').length },
             unifi: unifiClient ? { name: unifiClient.name, ip: unifiClient.ip, connectedAt: unifiClient.connectedAt } : null,
-            ap: ap ? { name: ap.name, controller: ap.controllerLabel, state: ap.state, ip: ap.ip, model: ap.model, metrics: ap.metrics, clientCount: ap.clientCount } : null,
+            ap: ap ? { id: ap.id, name: ap.name, controller: ap.controllerLabel, state: ap.state, ip: ap.ip, model: ap.model, metrics: ap.metrics, clientCount: ap.clientCount } : null,
             unifi_enabled: aps.length > 0,
         });
     } catch (err) {
