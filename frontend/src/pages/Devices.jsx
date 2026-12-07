@@ -483,7 +483,7 @@ const Devices = () => {
 
                     {/* Items Per Page */}
                     <div>
-                        <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '4px' }}>Show</label>
+                        <label className="form-label">Show</label>
                         <select
                             className="glass-input"
                             style={{ width: '80px', padding: '8px' }}
@@ -503,7 +503,7 @@ const Devices = () => {
                     {/* Search */}
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'flex-end' }}>
                         <div>
-                            <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '4px' }}>Search Type</label>
+                            <label className="form-label">Search Type</label>
                             <select
                                 className="glass-input"
                                 style={{ width: '100px', padding: '8px' }}
@@ -517,12 +517,12 @@ const Devices = () => {
                             </select>
                         </div>
                         <div>
-                            <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '4px' }}>Search</label>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', background: 'rgba(255,255,255,0.05)', borderRadius: '8px', padding: '0 12px' }}>
-                                <Search size={18} color="#94a3b8" />
+                            <label className="form-label">Search</label>
+                            <div className="search-box">
+                                <Search size={16} color="var(--text-secondary)" />
                                 <input
                                     placeholder={searchType === 'mac' ? "AA-BB-CC..." : "Search..."}
-                                    style={{ border: 'none', background: 'transparent', padding: '10px 0', color: 'white', outline: 'none', width: 'min(200px, 45vw)' }}
+                                    style={{ width: 'min(200px, 45vw)' }}
                                     value={searchTerm}
                                     onChange={e => {
                                         let val = e.target.value;
@@ -537,16 +537,16 @@ const Devices = () => {
                 </div>
 
                 {/* Bulk Actions */}
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                     {isAdmin() && selectedDeviceIds.length > 0 && (
                         <>
-                            <button className="glass-button secondary" onClick={() => handleBulkStatus('allowed')} style={{ color: '#86efac', borderColor: 'rgba(34, 197, 94, 0.3)' }}>
+                            <button className="glass-button secondary is-success" onClick={() => handleBulkStatus('allowed')}>
                                 <Unlock size={16} /> Allow ({selectedDeviceIds.length})
                             </button>
-                            <button className="glass-button secondary" onClick={() => handleBulkStatus('blocked')} style={{ color: '#fca5a5', borderColor: 'rgba(239, 68, 68, 0.3)' }}>
+                            <button className="glass-button secondary is-danger" onClick={() => handleBulkStatus('blocked')}>
                                 <Lock size={16} /> Block ({selectedDeviceIds.length})
                             </button>
-                            <button className="glass-button secondary" onClick={handleBulkDelete} style={{ color: '#fca5a5', borderColor: 'rgba(239,68,68,0.3)' }}>
+                            <button className="glass-button secondary is-danger" onClick={handleBulkDelete}>
                                 <Trash2 size={16} /> Delete ({selectedDeviceIds.length})
                             </button>
                             <button className="glass-button secondary" onClick={() => setShowGroupModal(true)}>
@@ -566,79 +566,77 @@ const Devices = () => {
             </div>
 
             <div className="glass-panel" style={{ overflowX: 'auto' }}>
-                <table className="glass-table" style={{ borderCollapse: 'separate', borderSpacing: '0 2px' }}>
+                <table className="glass-table">
                     <thead>
                         <tr style={{ fontSize: '0.85rem' }}>
-                            <th style={{ width: '40px', paddingLeft: '1rem', padding: '0.5rem' }}>
+                            <th style={{ width: '40px' }}>
                                 <input
                                     type="checkbox"
                                     checked={currentItems.length > 0 && currentItems.every(d => selectedDeviceIds.includes(d.id))}
                                     onChange={toggleSelectAllPage}
                                 />
                             </th>
-                            <th style={{ padding: '0.5rem 0.8rem', cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('mac_address')}>
+                            <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('mac_address')}>
                                 MAC Address {sortConfig.key === 'mac_address' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                             </th>
-                            <th style={{ padding: '0.5rem 0.8rem', cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('alias')}>
+                            <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('alias')}>
                                 Alias {sortConfig.key === 'alias' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                             </th>
-                            <th style={{ padding: '0.5rem 0.8rem', cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('group_name')}>
+                            <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('group_name')}>
                                 Group {sortConfig.key === 'group_name' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                             </th>
-                            <th style={{ padding: '0.5rem 0.8rem' }}>Allowed SSIDs</th>
-                            <th style={{ padding: '0.5rem 0.8rem', cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('status')}>
+                            <th>Allowed SSIDs</th>
+                            <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('status')}>
                                 Status {sortConfig.key === 'status' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                             </th>
-                            <th style={{ padding: '0.5rem 0.8rem', cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('created_at')}>
+                            <th style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => handleSort('created_at')}>
                                 Added Date {sortConfig.key === 'created_at' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                             </th>
-                            <th style={{ padding: '0.5rem 0.8rem' }}>Actions</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody style={{ fontSize: '0.9rem' }}>
                         {currentItems.map(device => (
-                            <tr key={device.id} style={{ background: selectedDeviceIds.includes(device.id) ? 'rgba(56, 189, 248, 0.05)' : 'transparent' }}>
-                                <td style={{ paddingLeft: '1rem', padding: '0.2rem 0.5rem' }}>
+                            <tr key={device.id} className={selectedDeviceIds.includes(device.id) ? 'selected-row' : undefined}>
+                                <td>
                                     <input
                                         type="checkbox"
                                         checked={selectedDeviceIds.includes(device.id)}
                                         onChange={() => toggleSelectDevice(device.id)}
                                     />
                                 </td>
-                                <td style={{ fontFamily: 'monospace', letterSpacing: '1px', padding: '0.2rem 0.8rem' }}>{device.mac_address}</td>
-                                <td style={{ padding: '0.2rem 0.8rem', fontWeight: '500' }} title={device.alias || ''}>
+                                <td style={{ fontFamily: 'monospace', letterSpacing: '1px' }}>{device.mac_address}</td>
+                                <td style={{ fontWeight: '500' }} title={device.alias || ''}>
                                     {device.owner_name ? (
                                         <span>
                                             {device.owner_name}
                                             {device.owner_grade && (
-                                                <span style={{ color: '#94a3b8', fontWeight: 400, marginLeft: '6px', fontSize: '0.85em' }}>
+                                                <span className="text-secondary" style={{ fontWeight: 400, marginLeft: '6px', fontSize: '0.85em' }}>
                                                     ({device.owner_grade}학년 {device.owner_class}반 {device.owner_number}번)
                                                 </span>
                                             )}
                                         </span>
                                     ) : (device.alias || '-')}
                                 </td>
-                                <td style={{ padding: '0.2rem 0.8rem', color: '#94a3b8' }}>{device.group_name || '-'}</td>
-                                <td style={{ fontSize: '0.9em', color: '#94a3b8', padding: '0.2rem 0.8rem' }}>
+                                <td className="text-secondary">{device.group_name || '-'}</td>
+                                <td style={{ fontSize: '0.9em' }}>
                                     {device.allowed_ssids ? device.allowed_ssids.split(',').map((s, i) => (
-                                        <span key={i} style={{
-                                            background: '#334155', padding: '1px 5px', borderRadius: '3px', margin: '0 4px 0 0', display: 'inline-block', fontSize: '0.85em'
-                                        }}>
+                                        <span key={i} className="tag-chip" style={{ marginRight: '4px' }}>
                                             {s.trim()}
                                         </span>
-                                    )) : <span style={{ opacity: 0.5 }}>All</span>}
+                                    )) : <span className="text-muted">All</span>}
                                 </td>
-                                <td style={{ padding: '0.2rem 0.8rem' }}>
-                                    <span className={`status-badge ${device.status === 'blocked' ? 'status-blocked' : 'status-allowed'}`} style={{ padding: '2px 8px', fontSize: '0.85em' }}>
+                                <td>
+                                    <span className={`status-badge ${device.status === 'blocked' ? 'status-blocked' : 'status-allowed'}`}>
                                         {device.status.toUpperCase()}
                                     </span>
                                 </td>
-                                <td style={{ padding: '0.2rem 0.8rem', color: '#94a3b8', fontSize: '0.85em' }}>{new Date(device.created_at).toLocaleDateString()}</td>
-                                <td style={{ padding: '0.2rem 0.8rem' }}>
+                                <td className="text-secondary" style={{ fontSize: '0.85em' }}>{new Date(device.created_at).toLocaleDateString()}</td>
+                                <td>
                                     <div style={{ display: 'flex', gap: '4px' }}>
                                         <button
-                                            className={`glass-button secondary`}
-                                            style={{ padding: '4px', borderRadius: '4px', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                                            className="glass-button secondary"
+                                            style={{ padding: '4px', width: '28px', height: '28px' }}
                                             onClick={() => toggleStatus(device.id, device.status)}
                                             title={device.status === 'allowed' ? 'Block Device' : 'Unblock Device'}
                                             disabled={!isAdmin()}
@@ -647,7 +645,7 @@ const Devices = () => {
                                         </button>
                                         <button
                                             className="glass-button secondary"
-                                            style={{ padding: '4px', borderRadius: '4px', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                                            style={{ padding: '4px', width: '28px', height: '28px' }}
                                             onClick={() => openEditModal(device)}
                                         >
                                             <Edit2 size={14} />
@@ -655,7 +653,7 @@ const Devices = () => {
                                         {isAdmin() && (
                                             <button
                                                 className="glass-button danger"
-                                                style={{ padding: '4px', borderRadius: '4px', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                                                style={{ padding: '4px', width: '28px', height: '28px' }}
                                                 onClick={() => handleDelete(device.id)}
                                             >
                                                 <Trash2 size={14} />
@@ -667,7 +665,7 @@ const Devices = () => {
                         ))}
                         {currentItems.length === 0 && (
                             <tr>
-                                <td colSpan="8" style={{ textAlign: 'center', padding: '3rem', color: '#94a3b8' }}>
+                                <td colSpan="8" className="text-secondary" style={{ textAlign: 'center', padding: '3rem' }}>
                                     No devices found
                                 </td>
                             </tr>
@@ -677,7 +675,7 @@ const Devices = () => {
 
                 {/* Pagination Footer */}
                 {totalPages > 1 && (
-                    <div style={{ padding: '1.5rem', display: 'flex', justifyContent: 'center', gap: '8px', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
+                    <div className="pagination-bar">
                         <button
                             className="glass-button secondary"
                             disabled={currentPage === 1}
@@ -691,10 +689,10 @@ const Devices = () => {
                             .filter(p => p === 1 || p === totalPages || (p >= currentPage - 2 && p <= currentPage + 2))
                             .map((p, i, arr) => (
                                 <div key={p} style={{ display: 'flex' }}>
-                                    {i > 0 && p !== arr[i - 1] + 1 && <span style={{ padding: '0 8px', color: '#64748b' }}>...</span>}
+                                    {i > 0 && p !== arr[i - 1] + 1 && <span className="text-muted" style={{ padding: '0 8px' }}>...</span>}
                                     <button
-                                        className={`glass-button ${currentPage === p ? 'primary' : 'secondary'}`}
-                                        style={{ minWidth: '36px', background: currentPage === p ? '#3b82f6' : '' }}
+                                        className={`glass-button ${currentPage === p ? 'active-page' : 'secondary'}`}
+                                        style={{ minWidth: '36px' }}
                                         onClick={() => handlePageChange(p)}
                                     >
                                         {p}
@@ -716,12 +714,12 @@ const Devices = () => {
 
             {/* Bulk Group Modal */}
             {showGroupModal && (
-                <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto' }}>
+                <div className="modal-backdrop">
+                    <div className="modal-panel">
                         <h2 style={{ marginTop: 0 }}>Change Group for {selectedDeviceIds.length} Devices</h2>
                         <form onSubmit={handleBulkGroupUpdate}>
-                            <div style={{ marginBottom: '2rem' }}>
-                                <label>New Group Name</label>
+                            <div style={{ marginBottom: '1.5rem' }}>
+                                <label className="form-label">New Group Name</label>
                                 <input
                                     className="glass-input"
                                     placeholder="e.g. Office, Lab"
@@ -729,7 +727,7 @@ const Devices = () => {
                                     onChange={e => setBulkGenericGroup(e.target.value)}
                                 />
                             </div>
-                            <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
+                            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
                                 <button type="button" className="glass-button secondary" onClick={() => setShowGroupModal(false)}>Cancel</button>
                                 <button type="submit" className="glass-button">Update Group</button>
                             </div>
@@ -740,34 +738,37 @@ const Devices = () => {
 
             {/* Bulk SSID Modal */}
             {showBulkSsidModal && (
-                <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto' }}>
+                <div className="modal-backdrop">
+                    <div className="modal-panel">
                         <h2 style={{ marginTop: 0 }}>Change SSIDs for {selectedDeviceIds.length} Devices</h2>
                         <form onSubmit={handleBulkSsidUpdate}>
-                            <div style={{ marginBottom: '2rem' }}>
-                                <label>허용 SSID</label>
+                            <div style={{ marginBottom: '1.5rem' }}>
+                                <label className="form-label">허용 SSID</label>
                                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
-                                    {ssidOptions.map(ssid => (
-                                        <label key={ssid} style={{ display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', padding: '4px 10px', background: bulkAllowedSsids.split(',').map(s => s.trim()).includes(ssid) ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255,255,255,0.05)', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}>
-                                            <input type="checkbox" checked={bulkAllowedSsids.split(',').map(s => s.trim()).includes(ssid)}
-                                                onChange={e => {
-                                                    const current = bulkAllowedSsids.split(',').map(s => s.trim()).filter(s => s);
-                                                    if (e.target.checked) {
-                                                        setBulkAllowedSsids([...current, ssid].join(','));
-                                                    } else {
-                                                        setBulkAllowedSsids(current.filter(s => s !== ssid).join(','));
-                                                    }
-                                                }}
-                                            />
-                                            {ssid}
-                                        </label>
-                                    ))}
+                                    {ssidOptions.map(ssid => {
+                                        const selected = bulkAllowedSsids.split(',').map(s => s.trim()).includes(ssid);
+                                        return (
+                                            <label key={ssid} className={`ssid-chip${selected ? ' selected' : ''}`}>
+                                                <input type="checkbox" checked={selected}
+                                                    onChange={e => {
+                                                        const current = bulkAllowedSsids.split(',').map(s => s.trim()).filter(s => s);
+                                                        if (e.target.checked) {
+                                                            setBulkAllowedSsids([...current, ssid].join(','));
+                                                        } else {
+                                                            setBulkAllowedSsids(current.filter(s => s !== ssid).join(','));
+                                                        }
+                                                    }}
+                                                />
+                                                {ssid}
+                                            </label>
+                                        );
+                                    })}
                                 </div>
-                                <div style={{ fontSize: '0.8em', color: '#64748b', marginTop: '8px' }}>
+                                <div className="field-hint">
                                     선택하지 않으면 모든 SSID를 허용합니다 (제한 없음).
                                 </div>
                             </div>
-                            <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
+                            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
                                 <button type="button" className="glass-button secondary" onClick={() => setShowBulkSsidModal(false)}>Cancel</button>
                                 <button type="submit" className="glass-button">Update SSIDs</button>
                             </div>
@@ -778,12 +779,12 @@ const Devices = () => {
 
             {/* Simple Modal */}
             {showModal && (
-                <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto' }}>
+                <div className="modal-backdrop">
+                    <div className="modal-panel">
                         <h2 style={{ marginTop: 0 }}>{editMode ? 'Edit Device' : 'Add New Device'}</h2>
                         <form onSubmit={handleSave}>
                             <div style={{ marginBottom: '1rem' }}>
-                                <label>MAC Address</label>
+                                <label className="form-label">MAC Address</label>
                                 <input
                                     className="glass-input"
                                     placeholder="AA-BB-CC-DD-EE-FF"
@@ -792,10 +793,10 @@ const Devices = () => {
                                     value={form.mac_address}
                                     onChange={e => setForm({ ...form, mac_address: formatMac(e.target.value) })}
                                 />
-                                {editMode && !isAdmin() && <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '4px' }}>MAC 주소는 변경할 수 없습니다.</div>}
+                                {editMode && !isAdmin() && <div className="field-hint">MAC 주소는 변경할 수 없습니다.</div>}
                             </div>
                             <div style={{ marginBottom: '1rem' }}>
-                                <label>Alias (Friendly Name)</label>
+                                <label className="form-label">Alias (Friendly Name)</label>
                                 <input className="glass-input" placeholder="Living Room TV"
                                     value={form.alias} onChange={e => setForm({ ...form, alias: e.target.value })}
                                 />
@@ -803,7 +804,7 @@ const Devices = () => {
                             {isAdmin() && (
                                 <>
                                     <div style={{ marginBottom: '1rem' }}>
-                                        <label>그룹명</label>
+                                        <label className="form-label">그룹명</label>
                                         <select className="glass-input" value={form.group_name} onChange={e => setForm({ ...form, group_name: e.target.value })}>
                                             <option value="">선택 안함</option>
                                             {groupOptions.map(g => <option key={g} value={g}>{g}</option>)}
@@ -813,37 +814,40 @@ const Devices = () => {
                                             onChange={e => setForm({ ...form, group_name: e.target.value })}
                                         />
                                     </div>
-                                    <div style={{ marginBottom: '2rem' }}>
-                                        <label>허용 SSID</label>
+                                    <div style={{ marginBottom: '1.5rem' }}>
+                                        <label className="form-label">허용 SSID</label>
                                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
-                                            {ssidOptions.map(ssid => (
-                                                <label key={ssid} style={{ display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', padding: '4px 10px', background: form.allowed_ssids.split(',').map(s => s.trim()).includes(ssid) ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255,255,255,0.05)', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}>
-                                                    <input type="checkbox" checked={form.allowed_ssids.split(',').map(s => s.trim()).includes(ssid)}
-                                                        onChange={e => {
-                                                            const current = form.allowed_ssids.split(',').map(s => s.trim()).filter(s => s);
-                                                            if (e.target.checked) {
-                                                                setForm({ ...form, allowed_ssids: [...current, ssid].join(',') });
-                                                            } else {
-                                                                setForm({ ...form, allowed_ssids: current.filter(s => s !== ssid).join(',') });
-                                                            }
-                                                        }}
-                                                    />
-                                                    {ssid}
-                                                </label>
-                                            ))}
+                                            {ssidOptions.map(ssid => {
+                                                const selected = form.allowed_ssids.split(',').map(s => s.trim()).includes(ssid);
+                                                return (
+                                                    <label key={ssid} className={`ssid-chip${selected ? ' selected' : ''}`}>
+                                                        <input type="checkbox" checked={selected}
+                                                            onChange={e => {
+                                                                const current = form.allowed_ssids.split(',').map(s => s.trim()).filter(s => s);
+                                                                if (e.target.checked) {
+                                                                    setForm({ ...form, allowed_ssids: [...current, ssid].join(',') });
+                                                                } else {
+                                                                    setForm({ ...form, allowed_ssids: current.filter(s => s !== ssid).join(',') });
+                                                                }
+                                                            }}
+                                                        />
+                                                        {ssid}
+                                                    </label>
+                                                );
+                                            })}
                                         </div>
-                                        <div style={{ fontSize: '0.8em', color: '#64748b', marginTop: '8px' }}>
+                                        <div className="field-hint">
                                             선택하지 않으면 모든 SSID 허용
                                         </div>
                                     </div>
                                 </>
                             )}
                             {!isAdmin() && (
-                                <div style={{ marginBottom: '2rem', fontSize: '0.85rem', color: '#94a3b8' }}>
+                                <div className="text-secondary" style={{ marginBottom: '1.5rem', fontSize: '0.85rem' }}>
                                     <p>※ 관리자 정책에 의해 지정된 SSID 및 그룹이 자동으로 적용됩니다.</p>
                                 </div>
                             )}
-                            <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
+                            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
                                 <button type="button" className="glass-button secondary" onClick={() => setShowModal(false)}>Cancel</button>
                                 <button type="submit" className="glass-button">Save Device</button>
                             </div>
@@ -854,29 +858,19 @@ const Devices = () => {
 
             {/* Bulk Modal */}
             {showBulkModal && (
-                <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                    <div className="glass-panel" style={{ width: bulkStep === 'preview' ? '800px' : '500px', padding: '2rem', background: '#0f172a', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto', transition: 'width 0.3s' }}>
+                <div className="modal-backdrop">
+                    <div className={`modal-panel ${bulkStep === 'preview' ? 'wide' : 'medium'}`}>
                         <h2 style={{ marginTop: 0 }}>Bulk Add Devices</h2>
 
                         {bulkStep === 'input' ? (
                             <form onSubmit={handleBulkParse}>
                                 {bulkErrors.length > 0 && (
-                                    <div style={{
-                                        background: 'rgba(239, 68, 68, 0.2)',
-                                        border: '1px solid rgba(239, 68, 68, 0.5)',
-                                        color: '#fca5a5',
-                                        padding: '1rem',
-                                        borderRadius: '8px',
-                                        marginBottom: '1rem',
-                                        fontSize: '0.9rem',
-                                        maxHeight: '150px',
-                                        overflowY: 'auto'
-                                    }}>
+                                    <div className="alert-box alert-error" style={{ marginBottom: '1rem', maxHeight: '150px', overflowY: 'auto' }}>
                                         <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>Previous Errors:</div>
                                         {bulkErrors.map((e, i) => <div key={i}>{e}</div>)}
                                     </div>
                                 )}
-                                <p style={{ color: '#94a3b8', fontSize: '0.9rem' }}>
+                                <p className="text-secondary" style={{ fontSize: '0.9rem' }}>
                                     Enter one device per line: <code>MAC, ALIAS, [GROUP]</code><br />
                                     Example: <code>AA-BB-CC-DD-EE-FF, Bedroom TV, Home</code>
                                 </p>
@@ -893,13 +887,13 @@ const Devices = () => {
                                         type="button"
                                         className="glass-button secondary"
                                         onClick={() => document.getElementById('bulk-file-upload').click()}
-                                        style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem', padding: '6px 12px' }}
+                                        style={{ fontSize: '0.9rem', padding: '6px 12px' }}
                                     >
                                         <Upload size={16} /> Upload .txt / .csv
                                     </button>
                                 </div>
 
-                                <div style={{ marginBottom: '2rem' }}>
+                                <div style={{ marginBottom: '1.5rem' }}>
                                     <textarea
                                         className="glass-input"
                                         rows="10"
@@ -910,28 +904,27 @@ const Devices = () => {
                                         required
                                     />
                                 </div>
-                                <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
+                                <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
                                     <button type="button" className="glass-button secondary" onClick={closeBulk}>Cancel</button>
                                     <button type="submit" className="glass-button">Next: Configure SSIDs</button>
                                 </div>
                             </form>
                         ) : (
                             <div>
-                                <p style={{ color: '#94a3b8', fontSize: '0.9rem', marginBottom: '1rem' }}>
+                                <p className="text-secondary" style={{ fontSize: '0.9rem', marginBottom: '1rem' }}>
                                     Select devices and assign allowed SSIDs. Leave empty to allow all.
                                 </p>
 
                                 {/* Bulk Action Bar */}
-                                <div style={{ background: 'rgba(255,255,255,0.05)', padding: '1rem', borderRadius: '12px', marginBottom: '1rem', display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-end' }}>
+                                <div className="subtle-box" style={{ padding: '1rem', marginBottom: '1rem', display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-end' }}>
                                     <div style={{ flex: 1 }}>
-                                        <label style={{ fontSize: '0.8rem', color: '#94a3b8' }}>Assign SSID to Selected ({selectedIndices.length})</label>
+                                        <label className="form-label">Assign SSID to Selected ({selectedIndices.length})</label>
                                         <input
                                             className="glass-input"
                                             placeholder="Type SSID or select..."
                                             list="ssid-suggestions"
                                             value={bulkSsidInput}
                                             onChange={e => setBulkSsidInput(e.target.value)}
-                                            style={{ marginTop: '4px' }}
                                         />
                                         <datalist id="ssid-suggestions">
                                             {knownSsids.map((s, i) => <option key={i} value={s} />)}
@@ -943,9 +936,9 @@ const Devices = () => {
                                 </div>
 
                                 {/* Preview Table */}
-                                <div style={{ maxHeight: '400px', overflowY: 'auto', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', marginBottom: '2rem' }}>
+                                <div style={{ maxHeight: '400px', overflowY: 'auto', border: '1px solid var(--glass-border)', borderRadius: '4px', marginBottom: '1.5rem' }}>
                                     <table className="glass-table" style={{ margin: 0 }}>
-                                        <thead style={{ position: 'sticky', top: 0, background: '#0f172a', zIndex: 1 }}>
+                                        <thead style={{ position: 'sticky', top: 0, background: 'var(--surface)', zIndex: 1 }}>
                                             <tr>
                                                 <th style={{ width: '40px' }}><input type="checkbox" checked={selectedIndices.length === bulkParsed.length && bulkParsed.length > 0} onChange={toggleSelectAll} /></th>
                                                 <th>MAC Address</th>
@@ -956,17 +949,17 @@ const Devices = () => {
                                         </thead>
                                         <tbody>
                                             {bulkParsed.map((dev, idx) => (
-                                                <tr key={idx} style={{ background: selectedIndices.includes(idx) ? 'rgba(56, 189, 248, 0.1)' : 'transparent' }}>
+                                                <tr key={idx} className={selectedIndices.includes(idx) ? 'selected-row' : undefined}>
                                                     <td><input type="checkbox" checked={selectedIndices.includes(idx)} onChange={() => toggleSelectIndex(idx)} /></td>
                                                     <td style={{ fontFamily: 'monospace' }}>{dev.mac_address}</td>
                                                     <td>{dev.alias}</td>
                                                     <td>{dev.group_name}</td>
                                                     <td>
                                                         {dev.allowed_ssids ? (
-                                                            <span style={{ background: '#334155', padding: '2px 6px', borderRadius: '4px', fontSize: '0.9em' }}>
+                                                            <span className="tag-chip">
                                                                 {dev.allowed_ssids}
                                                             </span>
-                                                        ) : <span style={{ opacity: 0.3 }}>All</span>}
+                                                        ) : <span className="text-muted">All</span>}
                                                     </td>
                                                 </tr>
                                             ))}
@@ -976,7 +969,7 @@ const Devices = () => {
 
                                 <div style={{ display: 'flex', gap: '1rem', justifyContent: 'space-between' }}>
                                     <button className="glass-button secondary" onClick={() => setBulkStep('input')} disabled={isSubmitting}>Back to Input</button>
-                                    <div style={{ display: 'flex', gap: '1rem' }}>
+                                    <div style={{ display: 'flex', gap: '0.75rem' }}>
                                         <button className="glass-button secondary" onClick={closeBulk} disabled={isSubmitting}>Cancel</button>
                                         <button className="glass-button" onClick={submitBulk} disabled={isSubmitting}>
                                             {isSubmitting ? 'Registering...' : `Register ${bulkParsed.length} Devices`}

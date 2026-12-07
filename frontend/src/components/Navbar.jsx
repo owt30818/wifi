@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Wifi, LogOut, LayoutDashboard, Smartphone, Users, Router, Settings, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useTheme } from '../utils/theme';
+import { Wifi, LogOut, LayoutDashboard, Smartphone, Users, Router, Settings, ChevronLeft, ChevronRight, Sun, Moon } from 'lucide-react';
 
 const Navbar = () => {
     const appName = import.meta.env.VITE_APP_NAME || 'WIFI Admin Portal';
     const { logout, user, isAdmin, isSuperAdmin } = useAuth();
+    const { theme, toggleTheme } = useTheme();
     const location = useLocation();
     const menuRef = useRef(null);
     const [canScroll, setCanScroll] = useState({ left: false, right: false });
@@ -34,59 +36,52 @@ const Navbar = () => {
     };
 
     return (
-        <nav className="glass-panel" style={{
-            margin: '20px auto',
-            width: 'calc(100% - 40px)',
-            maxWidth: '1200px',
-            padding: '1rem 2rem',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '12px',
-            borderRadius: '24px'
-        }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{
-                    background: 'linear-gradient(135deg, #38bdf8, #2563eb)',
-                    padding: '8px',
-                    borderRadius: '12px',
-                    display: 'flex'
-                }}>
-                    <Wifi size={24} color="white" />
+        <nav className="glass-panel portal-nav">
+            <div className="portal-brand">
+                <div className="portal-brand-icon">
+                    <Wifi size={20} />
                 </div>
-                <span style={{ fontWeight: 'bold', fontSize: '1.2rem', color: 'white' }}>{appName}</span>
+                <span>{appName}</span>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', maxWidth: '100%', minWidth: 0 }}>
+            <div className="portal-nav-links">
                 {canScroll.left && <ChevronButton dir={-1} onClick={() => scrollMenu(-1)} />}
-                <div ref={menuRef} onScroll={updateScroll} style={{ display: 'flex', gap: '8px', overflowX: 'auto', scrollbarWidth: 'none', minWidth: 0 }}>
+                <div ref={menuRef} onScroll={updateScroll} className="portal-nav-scroll">
                     {isAdmin() ? (
                         <>
-                            <NavLink to="/" current={location.pathname} icon={<LayoutDashboard size={18} />}>대시보드</NavLink>
-                            <NavLink to="/devices" current={location.pathname} icon={<Smartphone size={18} />}>단말기 관리</NavLink>
-                            <NavLink to="/online-users" current={location.pathname} icon={<Users size={18} />}>접속자 현황</NavLink>
-                            <NavLink to="/users" current={location.pathname} icon={<Users size={18} />}>사용자 관리</NavLink>
-                            <NavLink to="/admin" current={location.pathname} icon={<Settings size={18} />}>관리자 설정</NavLink>
+                            <NavLink to="/" current={location.pathname} icon={<LayoutDashboard size={17} />}>대시보드</NavLink>
+                            <NavLink to="/devices" current={location.pathname} icon={<Smartphone size={17} />}>단말기 관리</NavLink>
+                            <NavLink to="/online-users" current={location.pathname} icon={<Users size={17} />}>접속자 현황</NavLink>
+                            <NavLink to="/users" current={location.pathname} icon={<Users size={17} />}>사용자 관리</NavLink>
+                            <NavLink to="/admin" current={location.pathname} icon={<Settings size={17} />}>관리자 설정</NavLink>
                             {isSuperAdmin() && (
-                                <NavLink to="/access-points" current={location.pathname} icon={<Router size={18} />}>AP 관리</NavLink>
+                                <NavLink to="/access-points" current={location.pathname} icon={<Router size={17} />}>AP 관리</NavLink>
                             )}
                         </>
                     ) : (
-                        <NavLink to="/" current={location.pathname} icon={<Smartphone size={18} />}>내 기기</NavLink>
+                        <NavLink to="/" current={location.pathname} icon={<Smartphone size={17} />}>내 기기</NavLink>
                     )}
                 </div>
                 {canScroll.right && <ChevronButton dir={1} onClick={() => scrollMenu(1)} />}
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                <span style={{ color: '#94a3b8', fontSize: '0.9rem' }}>{user?.username}</span>
+            <div className="portal-nav-actions">
+                <span className="text-secondary" style={{ fontSize: '0.875rem', marginRight: '4px' }}>{user?.username}</span>
+                <button
+                    type="button"
+                    onClick={toggleTheme}
+                    className="glass-button secondary theme-toggle"
+                    aria-label={theme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'}
+                    title={theme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'}
+                >
+                    {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+                </button>
                 <button
                     onClick={logout}
-                    className="glass-button danger"
-                    style={{ padding: '8px 16px', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '6px' }}
+                    className="glass-button secondary"
+                    style={{ padding: '6px 12px', fontSize: '0.875rem' }}
                 >
-                    <LogOut size={16} />
+                    <LogOut size={15} />
                     로그아웃
                 </button>
             </div>
@@ -98,47 +93,21 @@ const ChevronButton = ({ dir, onClick }) => (
     <button
         type="button"
         onClick={onClick}
+        className="nav-chevron"
         aria-label={dir < 0 ? '메뉴 왼쪽으로 이동' : '메뉴 오른쪽으로 이동'}
-        style={{
-            flexShrink: 0,
-            width: '32px',
-            height: '32px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 0,
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-            borderRadius: '50%',
-            background: 'rgba(255, 255, 255, 0.1)',
-            color: 'white',
-            cursor: 'pointer'
-        }}
     >
-        {dir < 0 ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
+        {dir < 0 ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
     </button>
 );
 
 const NavLink = ({ to, current, icon, children }) => {
     const active = current === to;
     return (
-        <Link to={to} style={{
-            textDecoration: 'none',
-            color: active ? '#fff' : '#94a3b8',
-            background: active ? 'rgba(255, 255, 255, 0.1)' : 'transparent',
-            padding: '8px 16px',
-            borderRadius: '12px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            fontWeight: 500,
-            transition: 'all 0.3s',
-            fontSize: '0.9rem',
-            whiteSpace: 'nowrap'
-        }}>
+        <Link to={to} className={`nav-link${active ? ' active' : ''}`}>
             {icon}
             {children}
         </Link>
-    )
-}
+    );
+};
 
 export default Navbar;

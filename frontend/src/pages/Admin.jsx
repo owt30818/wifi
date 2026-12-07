@@ -79,20 +79,11 @@ const Admin = () => {
     return (
         <div>
             {/* Tabs */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', marginBottom: '2rem', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+            <div className="tab-bar">
                 {isSuperAdmin() && (
                     <button
                         onClick={() => setActiveTab('admins')}
-                        style={{
-                            padding: '1rem',
-                            background: 'none',
-                            border: 'none',
-                            borderBottom: activeTab === 'admins' ? '2px solid #38bdf8' : '2px solid transparent',
-                            color: activeTab === 'admins' ? '#38bdf8' : '#94a3b8',
-                            cursor: 'pointer',
-                            display: 'flex', alignItems: 'center', gap: '8px',
-                            fontSize: '1rem', fontWeight: 500
-                        }}
+                        className={`tab-btn${activeTab === 'admins' ? ' active' : ''}`}
                     >
                         <Shield size={18} />
                         관리자 계정 관리
@@ -100,16 +91,7 @@ const Admin = () => {
                 )}
                 <button
                     onClick={() => setActiveTab('invitations')}
-                    style={{
-                        padding: '1rem',
-                        background: 'none',
-                        border: 'none',
-                        borderBottom: activeTab === 'invitations' ? '2px solid #38bdf8' : '2px solid transparent',
-                        color: activeTab === 'invitations' ? '#38bdf8' : '#94a3b8',
-                        cursor: 'pointer',
-                        display: 'flex', alignItems: 'center', gap: '8px',
-                        fontSize: '1rem', fontWeight: 500
-                    }}
+                    className={`tab-btn${activeTab === 'invitations' ? ' active' : ''}`}
                 >
                     <UserPlus size={18} />
                     초대 관리
@@ -121,8 +103,8 @@ const Admin = () => {
                 <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
                         <h1>관리자 및 권한 설정</h1>
-                        <button className="glass-button" style={{ display: 'flex', gap: '8px', alignItems: 'center' }} onClick={() => setShowAdminModal(true)}>
-                            <UserPlus size={20} /> 관리자 추가
+                        <button className="glass-button" onClick={() => setShowAdminModal(true)}>
+                            <UserPlus size={18} /> 관리자 추가
                         </button>
                     </div>
 
@@ -143,16 +125,12 @@ const Admin = () => {
                                         <td>{user.id}</td>
                                         <td>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                <Shield size={16} color="#38bdf8" />
+                                                <Shield size={16} color="var(--accent-color)" />
                                                 {user.username}
                                             </div>
                                         </td>
                                         <td>
-                                            <span style={{
-                                                background: user.role === 'super_admin' ? 'rgba(56, 189, 248, 0.2)' : 'rgba(148, 163, 184, 0.2)',
-                                                color: user.role === 'super_admin' ? '#38bdf8' : '#94a3b8',
-                                                padding: '2px 8px', borderRadius: '4px', fontSize: '0.8rem'
-                                            }}>
+                                            <span className={user.role === 'super_admin' ? 'tag-accent' : 'tag-neutral'}>
                                                 {user.role === 'super_admin' ? '최고 관리자' : '부관리자'}
                                             </span>
                                         </td>
@@ -189,31 +167,31 @@ const Admin = () => {
 
             {/* Admin Create Modal */}
             {showAdminModal && (
-                <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto' }}>
+                <div className="modal-backdrop">
+                    <div className="modal-panel">
                         <h2 style={{ marginTop: 0 }}>관리자 추가</h2>
                         <form onSubmit={handleAddAdmin}>
                             <div style={{ marginBottom: '1rem' }}>
-                                <label>아이디</label>
+                                <label className="form-label">아이디</label>
                                 <input className="glass-input" required value={adminForm.username} onChange={e => setAdminForm({ ...adminForm, username: e.target.value })} />
                             </div>
                             <div style={{ marginBottom: '1rem' }}>
-                                <label>비밀번호</label>
+                                <label className="form-label">비밀번호</label>
                                 <input className="glass-input" type="password" required value={adminForm.password} onChange={e => setAdminForm({ ...adminForm, password: e.target.value })} />
                             </div>
                             <div style={{ marginBottom: '1rem' }}>
-                                <label>권한</label>
+                                <label className="form-label">권한</label>
                                 <select className="glass-input" value={adminForm.role} onChange={e => setAdminForm({ ...adminForm, role: e.target.value })}>
                                     <option value="super_admin">최고 관리자 (모든 권한)</option>
                                     <option value="sub_admin">부관리자 (제한적)</option>
                                 </select>
                             </div>
                             {adminForm.role === 'sub_admin' && (
-                                <div style={{ marginBottom: '1rem', padding: '1rem', background: 'rgba(255,255,255,0.05)', borderRadius: '4px' }}>
-                                    <p style={{ fontSize: '0.9em', color: '#94a3b8', marginTop: 0 }}>부관리자는 제한된 그룹/SSID만 관리할 수 있습니다. (추후 구현 예정)</p>
+                                <div className="subtle-box" style={{ marginBottom: '1rem', padding: '0.875rem' }}>
+                                    <p className="text-secondary" style={{ fontSize: '0.9em', margin: 0 }}>부관리자는 제한된 그룹/SSID만 관리할 수 있습니다. (추후 구현 예정)</p>
                                 </div>
                             )}
-                            <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end', marginTop: '2rem' }}>
+                            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end', marginTop: '1.5rem' }}>
                                 <button type="button" className="glass-button secondary" onClick={() => setShowAdminModal(false)}>취소</button>
                                 <button type="submit" className="glass-button">생성</button>
                             </div>
@@ -224,20 +202,20 @@ const Admin = () => {
 
             {/* Change Password Modal */}
             {showPasswordModal && (
-                <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto' }}>
+                <div className="modal-backdrop">
+                    <div className="modal-panel">
                         <h2 style={{ marginTop: 0 }}>비밀번호 변경</h2>
-                        <p style={{ color: '#94a3b8' }}>대상: <strong>{passwordForm.username}</strong></p>
+                        <p className="text-secondary">대상: <strong style={{ color: 'var(--text-primary)' }}>{passwordForm.username}</strong></p>
                         <form onSubmit={handleChangePassword}>
                             <div style={{ marginBottom: '1rem' }}>
-                                <label>새 비밀번호</label>
+                                <label className="form-label">새 비밀번호</label>
                                 <input className="glass-input" type="password" required value={passwordForm.newPassword} onChange={e => setPasswordForm({ ...passwordForm, newPassword: e.target.value })} />
                             </div>
                             <div style={{ marginBottom: '1rem' }}>
-                                <label>비밀번호 확인</label>
+                                <label className="form-label">비밀번호 확인</label>
                                 <input className="glass-input" type="password" required value={passwordForm.confirmPassword} onChange={e => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })} />
                             </div>
-                            <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end', marginTop: '2rem' }}>
+                            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end', marginTop: '1.5rem' }}>
                                 <button type="button" className="glass-button secondary" onClick={() => setShowPasswordModal(false)}>취소</button>
                                 <button type="submit" className="glass-button">변경</button>
                             </div>
