@@ -69,12 +69,23 @@
 
 ### AP를 찾는 순서 (포털 데이터와 연결)
 1. **UniFi 장비의 IP = `radacct.nasipaddress`** — UniFi가 현재 IP를 알려 주므로 IP가 바뀌어도 맞습니다.
-2. **UniFi 장비의 MAC = `access_points.mac_address`** — MAC은 `AA-BB-CC-DD-EE-FF` 형식으로 바꿔서 비교합니다.
+2. **UniFi 장비 MAC과 `access_points.mac_address`** — 실측해 보니 포털에 등록된 MAC은 **AP 본체 MAC이 아니라 BSSID**(U6 LR 기준 본체 MAC + 2)였습니다. 본체 MAC으로는 22대 중 0대, 본체 MAC + 2로는 20대가 맞았습니다. 그래서 MAC은 IP로 못 찾을 때만 보조로 쓰고, 본체 MAC과 본체 MAC + 2를 모두 비교합니다. 형식은 `AA-BB-CC-DD-EE-FF`로 바꿔서 비교합니다.
 3. 둘 다 안 맞으면 지금처럼 `access_points`의 수동 등록 이름, 그것도 없으면 `Unknown AP (<ip>)`.
 
-`calledstationid` 앞부분(BSSID)은 AP 본체 MAC과 같을 때도 있고(U6-LR_01_2), 다를 때도 있습니다(가상 BSSID). 그래서 보조 수단으로만 씁니다.
+`calledstationid` 앞부분(BSSID)도 본체 MAC과 다릅니다. 그래서 보조 수단으로만 씁니다.
 
 **컨트롤러 두 대의 결과는 합쳐서 하나의 AP 목록으로 씁니다.** 같은 IP나 MAC이 양쪽에 나오는 일은 없어야 하지만, 혹시 나오면 로그를 남기고 먼저 찾은 쪽을 씁니다.
+
+### UDM Pro 실측 결과 (2026-12-07, 조회만 함)
+- **접속:** `https://192.168.100.1`, Network 애플리케이션 **11.1.61**, 사이트 1개(`Default`). API 키로 `/v1/info`, `/v1/sites`, `/v1/sites/{id}/devices`를 조회해서 성공했습니다.
+- **장비:** 23대이고, 그중 AP는 U6 LR 22대입니다. 20대가 온라인이고, **U6-LR_17, U6-LR_19 두 대는 오프라인**입니다. U6-LR_17은 펌웨어도 6.7.31로 다른 AP(6.7.57)보다 낮습니다.
+- **IP로 찾기:** 포털 `access_points`와 IP로 맞춰 보니 22대 중 21대가 맞았습니다. 그중 2대는 포털에 "Unknown AP"로 등록되어 있었는데, UniFi 이름으로 바로 확인됩니다.
+  - `Unknown AP (32)` → U6-LR_12
+  - `Unknown AP-ED-44` → U6-LR_25-4-2
+- **이름 차이:** UniFi 이름과 포털 이름이 조금 다른 AP가 6대 있습니다. 예: UniFi `U6-LR_23-4-1`, 포털 `U6-LR_23`. 5절의 이름 우선순위(포털에서 직접 입력한 이름 우선)를 그대로 적용합니다.
+- **UDM Pro에 없는 AP:** 지금 접속이 있는 `11.166.x` 주소의 AP 3대는 UDM Pro 목록에 없습니다. 지금 접속 32건 중 28건이 이 3대에 몰려 있습니다. **UniFi OS Server 쪽 AP로 보이며, OS Server 키를 넣은 뒤 확인해야 합니다.**
+- **인증서:** 자체 서명이고 이름은 `unifi.local`이며, 접속 IP(`192.168.100.1`)는 인증서에 들어 있지 않습니다. 그래서 인증서를 `*_CA_CERT`로 고정하고, TLS 이름을 인증서 이름(`unifi.local`)으로 지정해서 검증합니다(Node `https.Agent`의 `servername`). 검증을 끄지 않습니다.
+- **명세 버전:** 실제 Network 버전(11.1.61)이 이 계획이 근거로 삼은 명세(10.1.84)보다 새것입니다. 쓰는 필드는 모두 실제 응답에 있었습니다.
 
 ## 4. 구조
 
