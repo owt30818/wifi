@@ -1,0 +1,238 @@
+/**
+ * UniFi Network Integration API (official, local, read-only GETs).
+ * Plan: docs/UNIFI_INTEGRATION_PLAN.md. Spec checked against Network API 11.1.61.
+ *
+ * Controllers come from .env (UNIFI_UDM_*, UNIFI_OS_SERVER_*). A controller with an
+ * empty URL or API key is skipped, so the portal behaves exactly as before.
+ */
+const https = require('https');
+const fs = require('fs');
+const net = require('net');
+const { X509Certificate } = require('crypto');
+
+const CONTROLLERS = [
+    { key: 'udm', label: 'UDM Pro', prefix: 'UNIFI_UDM' },
+    { key: 'os-server', label: 'UniFi OS Server', prefix: 'UNIFI_OS_SERVER' },
+];
+
+const timeoutMs = () => parseInt(process.env.UNIFI_TIMEOUT_MS, 10) || 5000;
+const cacheMs = () => (parseInt(process.env.UNIFI_CACHE_SEC, 10) || 60) * 1000;
+
+// AA-BB-CC-DD-EE-FF, or null
+const normalizeMac = (mac) => {
+    const hex = String(mac || '').replace(/[^a-fA-F0-9]/g, '').toUpperCase();
+    return hex.length === 12 ? hex.match(/../g).join('-') : null;
+};
+
+// Portal access_points.mac_address holds the BSSID, which on U6 LR is the device MAC + 2.
+const macPlus = (mac, n) => {
+    const hex = (parseInt(mac.replace(/-/g, ''), 16) + n).toString(16).toUpperCase().padStart(12, '0');
+    return hex.slice(-12).match(/../g).join('-');
+};
+
+const isPlaceholderName = (name) => !name || /^Unknown AP/i.test(name);
+
+// Portal name typed by an admin wins; otherwise the UniFi name; otherwise the old fallback.
+const displayName = (portalName, unifiName, ip) =>
+    (!isPlaceholderName(portalName) && portalName) || unifiName || portalName || `Unknown AP (${ip})`;
+
+// IP -> AP. An ONLINE AP wins over a stale entry: offline APs keep their last IP.
+const buildIpIndex = (aps) => {
+    const index = new Map();
+    for (const ap of aps) {
+        if (!ap.ip) continue;
+        const prev = index.get(ap.ip);
+        if (prev) {
+            console.warn(`[UniFi] duplicate IP ${ap.ip}: ${prev.name} (${prev.state}) / ${ap.name} (${ap.state})`);
+            if (prev.state === 'ONLINE' || ap.state !== 'ONLINE') continue;
+        }
+        index.set(ap.ip, ap);
+    }
+    return index;
+};
+
+// Find the UniFi AP for a portal access_points row: current IP first, then MAC (device MAC or BSSID +2).
+const matchPortalAp = (row, ipIndex, aps) => {
+    if (row.nas_ip_address && ipIndex.has(row.nas_ip_address)) return ipIndex.get(row.nas_ip_address);
+    const mac = normalizeMac(row.mac_address);
+    if (!mac) return null;
+    return aps.find(ap => ap.mac && (ap.mac === mac || macPlus(ap.mac, 2) === mac)) || null;
+};
+
+// offset/limit pagination (limit defaults to 25, max 200). Advances by what the server
+// actually returned, so a smaller server-side cap never skips items.
+const collectPages = async (fetchPage) => {
+    const items = [];
+    for (let offset = 0; ;) {
+        const page = await fetchPage(offset);
+        const data = page.data || [];
+        items.push(...data);
+        offset += data.length;
+        if (!data.length || items.length >= (page.totalCount ?? items.length)) return items;
+    }
+};
+
+const describeError = (err) => {
+    if (err.status === 401 || err.status === 403) return 'API 키 오류';
+    if (err.code === 'ETIMEDOUT' || err.code === 'ECONNREFUSED' || err.code === 'EHOSTUNREACH' || err.code === 'ENOTFOUND') return '연결 불가';
+    if (/certificate|self.signed|altname/i.test(err.message || '') || /CERT|SELF_SIGNED/.test(err.code || '')) return '인증서 오류';
+    return err.status ? `HTTP ${err.status}` : '연결 불가';
+};
+
+const makeClient = ({ key, label, prefix }) => {
+    const baseUrl = (process.env[`${prefix}_URL`] || '').replace(/\/+$/, '');
+    const apiKey = process.env[`${prefix}_API_KEY`] || '';
+    if (!baseUrl || !apiKey) return null;
+
+    const agentOptions = { keepAlive: true };
+    const caPath = process.env[`${prefix}_CA_CERT`];
+    if (caPath) {
+        const pem = fs.readFileSync(caPath);
+        agentOptions.ca = pem;
+        // Self-signed UniFi certs name "unifi.local", not the IP we connect to. Only when the URL is an IP,
+        // verify against the pinned cert's own name (SAN DNS, else CN). A hostname URL is verified as usual.
+        if (net.isIP(new URL(baseUrl).hostname)) {
+            const cert = new X509Certificate(pem);
+            const name = ((cert.subjectAltName || '').match(/DNS:([^,\s]+)/) || [])[1]
+                || ((cert.subject || '').match(/CN=([^\n,]+)/) || [])[1];
+            if (name) agentOptions.servername = name.trim();
+        }
+    }
+    const agent = new https.Agent(agentOptions);
+
+    const get = (path) => new Promise((resolve, reject) => {
+        const req = https.get(`${baseUrl}/proxy/network/integration${path}`, {
+            agent,
+            headers: { 'X-API-Key': apiKey, Accept: 'application/json' },
+            timeout: timeoutMs(),
+        }, (res) => {
+            res.setEncoding('utf8'); // AP/site names can be Korean; don't split multi-byte chars across chunks
+            let body = '';
+            res.on('data', c => { body += c; });
+            res.on('error', reject);
+            res.on('end', () => {
+                if (res.statusCode === 200) {
+                    try { return resolve(JSON.parse(body)); } catch (e) { return reject(e); }
+                }
+                const err = new Error(`GET ${path} -> HTTP ${res.statusCode}`);
+                err.status = res.statusCode;
+                reject(err);
+            });
+        });
+        req.on('timeout', () => { const e = new Error(`GET ${path} timeout`); e.code = 'ETIMEDOUT'; req.destroy(e); });
+        req.on('error', reject);
+    });
+
+    const getAll = (path) => {
+        const sep = path.includes('?') ? '&' : '?';
+        return collectPages(offset => get(`${path}${sep}limit=200&offset=${offset}`));
+    };
+
+    const fetchAps = async () => {
+        const info = await get('/v1/info');
+        const wantedSite = process.env[`${prefix}_SITE`];
+        const sites = (await getAll('/v1/sites')).filter(s => !wantedSite || s.name === wantedSite || s.internalReference === wantedSite);
+        const aps = [];
+        for (const site of sites) {
+            const devices = await getAll(`/v1/sites/${site.id}/devices?filter=${encodeURIComponent("features.contains('accessPoint')")}`);
+            for (const d of devices) {
+                if (!(d.features || []).includes('accessPoint')) continue; // the UDM Pro lists itself too
+                aps.push({
+                    controller: key,
+                    controllerLabel: label,
+                    site: site.name,
+                    id: d.id,
+                    name: d.name,
+                    model: d.model,
+                    mac: normalizeMac(d.macAddress),
+                    ip: d.ipAddress || null,
+                    state: d.state,
+                    firmwareVersion: d.firmwareVersion || null,
+                    firmwareUpdatable: d.firmwareUpdatable === true,
+                });
+            }
+        }
+        return { version: info.applicationVersion, aps };
+    };
+
+    return { key, label, fetchAps };
+};
+
+// Per-worker cache. ponytail: each cluster worker polls on its own (2 workers x 2 controllers per minute); move to the master or DB if workers grow.
+let clients;
+let clientsBuiltAt = 0;
+const state = new Map(); // key -> { aps, version, updatedAt, error, errorAt, inflight }
+
+// Built once; rebuilt after the cache period while one has a config error (e.g. the CA file was missing at startup).
+const getClients = () => {
+    const retry = clients && clients.some(c => c.configError) && Date.now() - clientsBuiltAt > cacheMs();
+    if (!clients || retry) {
+        clientsBuiltAt = Date.now();
+        clients = CONTROLLERS.map(c => {
+            try { return makeClient(c); } catch (e) {
+                console.error(`[UniFi] ${c.label} config error: ${e.message}`);
+                const caMissing = e.code === 'ENOENT';
+                return { key: c.key, label: c.label, configError: caMissing ? '인증서 파일 없음' : '설정 오류' };
+            }
+        }).filter(Boolean);
+    }
+    return clients;
+};
+
+// The socket timeout is per request and a refresh makes several, so also cap the whole refresh.
+const withDeadline = (promise, ms) => {
+    let timer;
+    const deadline = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Object.assign(new Error(`refresh exceeded ${ms}ms`), { code: 'ETIMEDOUT' })), ms);
+    });
+    return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+};
+
+const refresh = (client) => {
+    const s = state.get(client.key) || {};
+    state.set(client.key, s);
+    if (s.inflight) return s.inflight;
+    s.inflight = withDeadline(client.fetchAps(), timeoutMs() * 2)
+        .then(({ version, aps }) => Object.assign(s, { aps, version, updatedAt: new Date(), error: null }))
+        .catch(err => {
+            s.error = describeError(err);
+            s.errorAt = new Date();
+            console.error(`[UniFi] ${client.label}: ${err.message}`);
+        })
+        .finally(() => { s.inflight = null; });
+    return s.inflight;
+};
+
+/**
+ * Snapshot of all configured controllers. Serves the cached data right away and refreshes
+ * in the background once stale; only the very first call waits (bounded by the timeout).
+ */
+const getSnapshot = async () => {
+    const list = getClients();
+    const waits = [];
+    for (const client of list) {
+        if (client.configError) continue;
+        const s = state.get(client.key);
+        const lastTry = s && Math.max(s.updatedAt?.getTime() || 0, s.errorAt?.getTime() || 0);
+        if (!s || !lastTry) waits.push(refresh(client));
+        else if (Date.now() - lastTry > cacheMs()) refresh(client);
+    }
+    await Promise.all(waits);
+
+    const controllers = list.map(c => {
+        const s = state.get(c.key) || {};
+        return {
+            key: c.key,
+            label: c.label,
+            ok: !c.configError && !s.error && !!s.updatedAt,
+            error: c.configError || s.error || null,
+            version: s.version || null,
+            updatedAt: s.updatedAt || null,
+            apCount: (s.aps || []).length,
+        };
+    });
+    const aps = list.flatMap(c => (state.get(c.key) || {}).aps || []);
+    return { enabled: list.length > 0, controllers, aps, ipIndex: buildIpIndex(aps) };
+};
+
+module.exports = { getSnapshot, displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, isPlaceholderName, collectPages };

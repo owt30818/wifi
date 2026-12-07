@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Router, Server, MapPin, Edit2, Trash2, Plus } from 'lucide-react';
 import { formatMac } from '../utils/macUtils';
+import ApState from '../components/ApState';
 
 const AccessPoints = () => {
     const [aps, setAps] = useState([]);
@@ -10,12 +11,14 @@ const AccessPoints = () => {
     const [form, setForm] = useState({ id: null, mac_address: '', name: '', location: '' });
     const [isEdit, setIsEdit] = useState(false);
     const [error, setError] = useState('');
+    const [controllers, setControllers] = useState([]);
 
     const fetchAps = async () => {
         try {
             setIsLoading(true);
             const res = await axios.get('/api/access-points');
             setAps(Array.isArray(res.data) ? res.data : []);
+            axios.get('/api/dashboard/unifi').then(r => setControllers(r.data.controllers || [])).catch(() => setControllers([]));
         } catch (err) {
             console.error(err);
             setAps([]);
@@ -63,8 +66,9 @@ const AccessPoints = () => {
         setShowModal(true);
     };
 
-    const openAdd = (presetMac = '') => {
-        setForm({ id: null, mac_address: presetMac, name: '', location: '' });
+    // From a UniFi-only row, prefill its MAC, current IP and name so the new row matches that AP
+    const openAdd = (ap = {}) => {
+        setForm({ id: null, mac_address: ap.mac_address || '', nas_ip_address: ap.nas_ip_address || '', name: ap.name || '', location: '' });
         setIsEdit(false);
         setError('');
         setShowModal(true);
@@ -73,7 +77,15 @@ const AccessPoints = () => {
     return (
         <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
-                <h1>Access Points</h1>
+                <div>
+                    <h1 style={{ marginBottom: '4px' }}>AP 관리</h1>
+                    {controllers.map(c => (
+                        <div key={c.key} className={c.ok ? 'text-secondary small' : 'text-danger small'}>
+                            {c.label}: {c.ok ? `연결됨 · Network ${c.version || '-'} · AP ${c.apCount}대` : `연결 실패 (${c.error})`}
+                            {c.updatedAt && ` · 마지막 갱신 ${new Date(c.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+                        </div>
+                    ))}
+                </div>
                 <button className="glass-button" onClick={() => openAdd()}>
                     <Plus size={20} style={{ marginRight: '8px' }} /> Add AP
                 </button>
@@ -83,24 +95,43 @@ const AccessPoints = () => {
                 <table className="glass-table">
                     <thead>
                         <tr style={{ fontSize: '0.85rem' }}>
-                            <th>Name</th>
-                            <th>MAC Address</th>
-                            <th>Location</th>
-                            <th>Active Clients</th>
-                            <th>Actions</th>
+                            <th>이름</th>
+                            <th>상태</th>
+                            <th>모델</th>
+                            <th>현재 IP</th>
+                            <th>펌웨어</th>
+                            <th>MAC (포털 등록)</th>
+                            <th>위치</th>
+                            <th className="num">접속자</th>
+                            <th></th>
                         </tr>
                     </thead>
                     <tbody>
                         {aps.map((ap, idx) => (
-                            <tr key={idx}>
+                            <tr key={ap.id ?? `unifi-${ap.unifi?.id ?? idx}`}>
                                 <td>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                         <Router size={16} color={ap.id ? 'var(--success)' : 'var(--text-secondary)'} />
                                         <span style={{ fontWeight: ap.id ? '600' : 'normal' }}>{ap.name}</span>
-                                        {!ap.id && <span className="tag-warning">New</span>}
+                                        {!ap.id && <span className="tag-warning">포털 미등록</span>}
                                     </div>
+                                    {ap.unifi && ap.portal_name && ap.unifi.name !== ap.name && (
+                                        <div className="text-muted small">UniFi: {ap.unifi.name}</div>
+                                    )}
                                 </td>
-                                <td style={{ fontFamily: 'monospace', letterSpacing: '1px' }}>{ap.mac_address}</td>
+                                <td><ApState state={ap.unifi?.state} /></td>
+                                <td className="text-secondary">{ap.unifi?.model || '-'}</td>
+                                <td className="mono">
+                                    {ap.unifi?.ip || ap.nas_ip_address || '-'}
+                                    {ap.unifi?.ip && ap.nas_ip_address && ap.unifi.ip !== ap.nas_ip_address && (
+                                        <div className="text-warning small">포털 등록 IP {ap.nas_ip_address}</div>
+                                    )}
+                                </td>
+                                <td>
+                                    {ap.unifi?.firmwareVersion || '-'}
+                                    {ap.unifi?.firmwareUpdatable && <span className="tag-warning" style={{ marginLeft: '6px' }}>업데이트 가능</span>}
+                                </td>
+                                <td className="mono">{ap.mac_address}</td>
                                 <td>
                                     {ap.location && (
                                         <div className="text-secondary" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -108,8 +139,8 @@ const AccessPoints = () => {
                                         </div>
                                     )}
                                 </td>
-                                <td>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <td className="num">
+                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                                         <span style={{
                                             display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%',
                                             background: ap.active_clients > 0 ? 'var(--success)' : 'var(--dot-inactive)'
@@ -136,8 +167,8 @@ const AccessPoints = () => {
                                             </button>
                                         </div>
                                     ) : (
-                                        <button className="glass-button secondary" style={{ fontSize: '0.85em', padding: '4px 12px' }} onClick={() => openAdd(ap.mac_address || '')}>
-                                            Register
+                                        <button className="glass-button secondary" style={{ fontSize: '0.85em', padding: '4px 12px' }} onClick={() => openAdd(ap)}>
+                                            등록
                                         </button>
                                     )}
                                 </td>

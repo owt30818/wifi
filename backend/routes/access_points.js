@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const unifi = require('../services/unifi');
 
 // Middleware
 const { verifyToken, isAdmin } = require('../middleware/auth');
@@ -33,19 +34,29 @@ router.get('/', verifyToken, isAdmin, async (req, res) => {
             }
         });
 
-        // 4. Merge registered APs with active session counts
-        const results = registeredAps.map(ap => ({
-            ...ap,
-            active_clients: (ap.nas_ip_address && statsMap[ap.nas_ip_address])
-                ? statsMap[ap.nas_ip_address].active_clients
-                : 0
-        }));
+        // 4. Match each portal row to UniFi (current IP, then device MAC / BSSID). Portal works unchanged without UniFi.
+        const { aps: unifiAps, ipIndex } = await unifi.getSnapshot();
+        const matched = new Set();
+        const results = registeredAps.map(ap => {
+            const u = unifi.matchPortalAp(ap, ipIndex, unifiAps);
+            if (u) matched.add(u);
+            // An AP whose IP changed is counted at its current (UniFi) IP
+            const ip = (u && u.ip) || ap.nas_ip_address;
+            return {
+                ...ap,
+                portal_name: ap.name,
+                name: unifi.displayName(ap.name, u && u.name, ap.nas_ip_address),
+                active_clients: (ip && statsMap[ip]) ? statsMap[ip].active_clients : 0,
+                unifi: u || null,
+            };
+        });
 
-        // 5. Auto-register unknown NAS IPs
+        // 5. Auto-register unknown NAS IPs.
+        // Skip IPs UniFi links to an existing row, so an AP that changed IP does not get a duplicate "Unknown AP" row.
         const registeredIps = new Set(
-            registeredAps
-                .filter(ap => ap.nas_ip_address)
-                .map(ap => ap.nas_ip_address)
+            results
+                .flatMap(ap => [ap.nas_ip_address, ap.unifi && ap.unifi.ip])
+                .filter(Boolean)
         );
 
         for (const [nasIp, stats] of Object.entries(statsMap)) {
@@ -62,13 +73,17 @@ router.get('/', verifyToken, isAdmin, async (req, res) => {
                     );
 
                     // Add to results
+                    const u = ipIndex.get(nasIp);
+                    if (u) matched.add(u);
                     results.push({
                         id: insertResult.insertId,
                         nas_ip_address: nasIp,
                         mac_address: null,
-                        name: tempName,
+                        name: unifi.displayName(tempName, u && u.name, nasIp),
+                        portal_name: tempName,
                         location: '',
-                        active_clients: stats.active_clients
+                        active_clients: stats.active_clients,
+                        unifi: u || null,
                     });
                 } catch (insertErr) {
                     if (insertErr.code !== 'ER_DUP_ENTRY') {
@@ -76,6 +91,12 @@ router.get('/', verifyToken, isAdmin, async (req, res) => {
                     }
                 }
             }
+        }
+
+        // 6. APs UniFi knows but the portal has no row for (e.g. offline APs that never sent accounting)
+        for (const u of unifiAps) {
+            if (matched.has(u)) continue;
+            results.push({ id: null, nas_ip_address: u.ip, mac_address: u.mac, name: u.name, portal_name: null, location: '', active_clients: 0, unifi: u });
         }
 
         res.json(results);

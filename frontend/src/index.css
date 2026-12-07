@@ -392,6 +392,15 @@ h1, h2, h3 {
 .small { font-size: 12px; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8125rem; }
 
+.dashboard-alert {
+  margin-bottom: 1rem;
+}
+
+.alert-panel {
+  border-color: var(--danger-border);
+  overflow-x: auto;
+}
+
 .dashboard-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
