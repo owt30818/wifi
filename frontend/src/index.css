@@ -208,64 +208,72 @@ h1, h2, h3 {
   margin-top: 0;
 }
 
-/* Navbar */
-.portal-nav {
-  margin: 12px auto 0;
-  width: calc(100% - 32px);
-  max-width: 1200px;
-  padding: 0.625rem 1.25rem;
+/* App shell: admins get a left sidebar, regular users a top bar */
+.app-shell {
+  flex: 1;
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
+}
+
+.app-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app-shell.has-sidebar {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+}
+
+.has-sidebar .page-container,
+.has-sidebar .portal-footer-inner {
+  max-width: none;
+}
+
+/* Navbar (top bar for regular users) */
+.portal-nav {
+  background: var(--surface);
+  border-bottom: 1px solid var(--glass-border);
+  padding: 0.5rem 1.25rem;
+  display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
+  gap: 16px;
+}
+
+.portal-nav .nav-menu {
+  display: flex;
+  gap: 4px;
+  flex: 1;
 }
 
 .portal-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-weight: 600;
-  font-size: 1.05rem;
+  font-size: 1rem;
   color: var(--text-primary);
+  white-space: nowrap;
 }
 
 .portal-brand-icon {
   background: var(--btn-primary-bg);
   color: #ffffff;
-  padding: 6px;
+  padding: 5px;
   border-radius: 4px;
   display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.portal-nav-links {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  min-width: 0;
-}
-
-.portal-nav-scroll {
-  display: flex;
-  gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  min-width: 0;
 }
 
 .nav-link {
   text-decoration: none;
   color: var(--text-secondary);
-  background: transparent;
-  border: 1px solid transparent;
-  padding: 6px 12px;
+  padding: 6px 10px;
   border-radius: 4px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-weight: 500;
   font-size: 0.875rem;
   white-space: nowrap;
@@ -279,22 +287,10 @@ h1, h2, h3 {
 .nav-link.active {
   color: var(--accent-text);
   background: var(--accent-bg);
-  border-color: var(--accent-border);
 }
 
-.nav-chevron {
-  flex-shrink: 0;
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid var(--glass-highlight);
-  border-radius: 4px;
-  background: var(--surface-subtle);
-  color: var(--text-primary);
-  cursor: pointer;
+.nav-group-label {
+  display: none;
 }
 
 .portal-nav-actions {
@@ -303,10 +299,142 @@ h1, h2, h3 {
   gap: 8px;
 }
 
+.nav-user {
+  font-size: 0.875rem;
+}
+
 .theme-toggle {
   padding: 6px;
   width: 32px;
   height: 32px;
+}
+
+/* Sidebar (admins) */
+.portal-nav.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  border-bottom: 0;
+  border-right: 1px solid var(--glass-border);
+}
+
+.sidebar .portal-brand {
+  font-size: 0.9375rem;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.sidebar .portal-brand span {
+  white-space: normal;
+  line-height: 1.25;
+}
+
+.sidebar .nav-menu {
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 4px 8px;
+}
+
+.sidebar .nav-group-label {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 12px 10px 4px;
+}
+
+.sidebar .portal-nav-actions {
+  padding: 10px 12px;
+  border-top: 1px solid var(--glass-border);
+}
+
+.sidebar .nav-user {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Dashboard */
+.kpi-strip {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.kpi-strip > * {
+  padding: 10px 16px;
+  border-right: 1px solid var(--glass-border);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.kpi-strip > :last-child {
+  border-right: 0;
+}
+
+.kpi-strip b {
+  font-size: 1.125rem;
+  color: var(--text-primary);
+  margin-right: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-strip a:hover {
+  background: var(--surface-subtle);
+}
+
+.kpi-strip .text-success, .text-success { color: var(--success-text); }
+.kpi-strip .text-danger, .text-danger { color: var(--danger-text); }
+.text-warning { color: var(--warning-text); }
+.small { font-size: 12px; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8125rem; }
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.panel-header h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.panel-header a {
+  color: var(--accent-text);
+  text-decoration: none;
+  font-size: 0.8125rem;
+}
+
+.dashboard-grid .glass-panel {
+  overflow-x: auto;
+}
+
+.dashboard-grid .glass-table {
+  margin-top: 0;
+}
+
+.glass-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ratio-bar {
+  height: 6px;
+  border-radius: 2px;
+  background: var(--accent-border);
 }
 
 /* Table Styles */
@@ -616,8 +744,7 @@ h1, h2, h3 {
   }
 
   .portal-nav {
-    width: calc(100% - 16px);
-    padding: 0.625rem 0.875rem;
+    padding: 0.5rem 0.75rem;
   }
 
   .portal-footer {
@@ -627,5 +754,55 @@ h1, h2, h3 {
   .glass-table th,
   .glass-table td {
     white-space: nowrap;
+  }
+}
+
+/* Narrow screens: sidebar becomes one swipeable row at the top */
+@media (max-width: 768px) {
+  .app-shell.has-sidebar {
+    display: flex;
+  }
+
+  .portal-nav.sidebar {
+    position: static;
+    height: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 0.5rem 0.75rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--glass-border);
+    overflow-x: auto;
+  }
+
+  .sidebar .portal-brand {
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .portal-nav {
+    gap: 8px;
+    overflow-x: auto;
+  }
+
+  .portal-brand span,
+  .nav-user,
+  .sidebar .nav-group-label {
+    display: none;
+  }
+
+  .sidebar .nav-menu {
+    flex-direction: row;
+    overflow: visible;
+    padding: 0;
+  }
+
+  .sidebar .nav-group {
+    display: contents;
+  }
+
+  .sidebar .portal-nav-actions {
+    padding: 0;
+    border-top: 0;
   }
 }

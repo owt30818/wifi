@@ -29,14 +29,17 @@ const AdminRoute = ({ children }) => {
 
 // Layout for protected pages
 const Layout = ({ children }) => {
+  const { isAdmin } = useAuth();
   return (
-    <>
+    <div className={`app-shell${isAdmin() ? ' has-sidebar' : ''}`}>
       <Navbar />
-      <div className="page-container">
-        {children}
+      <div className="app-main">
+        <div className="page-container">
+          {children}
+        </div>
+        <Footer />
       </div>
-      <Footer />
-    </>
+    </div>
   )
 }
 

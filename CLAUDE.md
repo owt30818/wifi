@@ -10,7 +10,7 @@ WiFi Admin Portal is a web-based administration system for managing a FreeRADIUS
 
 ## Technology Stack
 
-- **Frontend:** React 19 with Vite, vanilla CSS (glassmorphism design), Chart.js, Lucide Icons
+- **Frontend:** React 19 with Vite, vanilla CSS (flat design, light/dark themes via `data-theme`), Lucide Icons
 - **Backend:** Node.js with Express, clustering for multi-core CPU support
 - **Database:** MySQL with FreeRADIUS schema
 - **Authentication:** JWT tokens with bcrypt password hashing
@@ -114,7 +114,7 @@ All routes follow a RESTful pattern and are mounted under `/api`:
 - Admin routes: Require admin/super_admin/sub_admin role (redirect to `/` if not admin)
 
 **Pages:**
-- `Dashboard.jsx` - Admin-only: Network stats, charts (Chart.js)
+- `Dashboard.jsx` - Admin-only: KPI strip, per-AP client table, recent connections
 - `Devices.jsx` - Device management with server-side pagination, search, bulk operations
 - `OnlineUsers.jsx` - Admin-only: Real-time active sessions with AP/SSID details
 - `Users.jsx` - Admin-only: Portal user management
@@ -125,7 +125,7 @@ All routes follow a RESTful pattern and are mounted under `/api`:
 - `Login.jsx`, `Signup.jsx` - Authentication pages
 
 **Components:**
-- `Navbar.jsx` - Navigation bar with role-based menu items
+- `Navbar.jsx` - Left sidebar for admins (one swipeable top row under 768px), top bar for regular users; theme toggle
 - `Footer.jsx` - System status and version display
 
 ### Database Schema
