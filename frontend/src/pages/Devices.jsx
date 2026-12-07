@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
+import { Link } from 'react-router-dom';
 import { Trash2, Lock, Unlock, Plus, Search, Upload, Edit2 } from 'lucide-react';
 import { formatMac } from '../utils/macUtils';
 import { useAuth } from '../context/AuthContext';
@@ -578,7 +579,12 @@ const Devices = () => {
                                         onChange={() => toggleSelectDevice(device.id)}
                                     />
                                 </td>
-                                <td style={{ fontFamily: 'monospace', letterSpacing: '1px' }}>{device.mac_address}</td>
+                                <td style={{ fontFamily: 'monospace', letterSpacing: '1px' }}>
+                                    {/* Troubleshoot is admin-only; regular users see plain text */}
+                                    {isAdmin()
+                                        ? <Link to={`/troubleshoot?mac=${device.mac_address}`} className="mac-link" title="장애 조회">{device.mac_address}</Link>
+                                        : device.mac_address}
+                                </td>
                                 <td style={{ fontWeight: '500' }} title={device.alias || ''}>
                                     {device.owner_name ? (
                                         <span>
