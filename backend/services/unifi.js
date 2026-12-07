@@ -30,11 +30,10 @@ const macPlus = (mac, n) => {
     return hex.slice(-12).match(/../g).join('-');
 };
 
-const isPlaceholderName = (name) => !name || /^Unknown AP/i.test(name);
-
-// Portal name typed by an admin wins; otherwise the UniFi name; otherwise the old fallback.
+// The UniFi name wins, so renames in UniFi show up in the portal. The portal name is used only
+// for APs UniFi does not know (or while the controller is unreachable and has never answered).
 const displayName = (portalName, unifiName, ip) =>
-    (!isPlaceholderName(portalName) && portalName) || unifiName || portalName || `Unknown AP (${ip})`;
+    unifiName || portalName || `Unknown AP (${ip})`;
 
 // IP -> AP. An ONLINE AP wins over a stale entry: offline APs keep their last IP.
 const buildIpIndex = (aps) => {
@@ -235,4 +234,4 @@ const getSnapshot = async () => {
     return { enabled: list.length > 0, controllers, aps, ipIndex: buildIpIndex(aps) };
 };
 
-module.exports = { getSnapshot, displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, isPlaceholderName, collectPages };
+module.exports = { getSnapshot, displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, collectPages };

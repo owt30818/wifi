@@ -7,8 +7,9 @@ assert.strictEqual(normalizeMac('bad'), null);
 assert.strictEqual(macPlus('D0-21-F9-6A-D1-51', 2), 'D0-21-F9-6A-D1-53');
 assert.strictEqual(macPlus('0C-EA-14-52-ED-FF', 2), '0C-EA-14-52-EE-01'); // carry
 
-// Admin-typed portal name wins; "Unknown AP" placeholders give way to UniFi; fallback unchanged.
-assert.strictEqual(displayName('U6-LR_23', 'U6-LR_23-4-1', '192.168.100.43'), 'U6-LR_23');
+// UniFi name wins over any portal name; portal name only when UniFi has none; fallback unchanged.
+assert.strictEqual(displayName('U6-LR_23', 'U6-LR_23-4-1', '192.168.100.43'), 'U6-LR_23-4-1');
+assert.strictEqual(displayName('U6-LR_23', undefined, '192.168.100.43'), 'U6-LR_23');
 assert.strictEqual(displayName('Unknown AP (32)', 'U6-LR_12', '192.168.100.32'), 'U6-LR_12');
 assert.strictEqual(displayName(undefined, 'U6-LR_12', '192.168.100.32'), 'U6-LR_12');
 assert.strictEqual(displayName('Unknown AP (36)', undefined, '11.166.193.36'), 'Unknown AP (36)');
