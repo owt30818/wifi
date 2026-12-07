@@ -84,9 +84,9 @@ All routes follow a RESTful pattern and are mounted under `/api`:
 
 - `/api/auth` - Authentication (login, register, role-based)
 - `/api/devices` - Device management (CRUD, bulk operations, MAC address validation)
-- `/api/dashboard` - Statistics with 30-second caching
+- `/api/dashboard` - Statistics with 30-second caching; `/api/dashboard/unifi` returns UniFi controller status and non-ONLINE APs
 - `/api/users` - Portal user management
-- `/api/access-points` - AP status and client counts
+- `/api/access-points` - AP status and client counts (enriched with UniFi state/model/firmware when configured)
 - `/api/invitations` - Signup invitation codes
 - `/api/settings` - Application settings (configurable APP_NAME)
 
@@ -182,6 +182,8 @@ DB_NAME=radius
 JWT_SECRET=your_secure_random_secret_key
 CORS_ORIGINS=http://localhost:3000
 ```
+
+**UniFi integration (optional, `backend/.env`):** `UNIFI_UDM_*` and `UNIFI_OS_SERVER_*` (`_URL`, `_API_KEY`, `_CA_CERT`, `_SITE`), see `backend/.env.example`. Empty URL/key = that controller is skipped. `backend/services/unifi.js` calls the official local Network Integration API (read-only GETs), caches 60s per worker, pins the controller cert. Self-check: `node backend/test_unifi.js`.
 
 **Frontend `.env` (optional):**
 ```

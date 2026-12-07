@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const unifi = require('../services/unifi');
 const { verifyToken, isAdmin } = require('../middleware/auth');
 
 // Simple In-memory Cache for Stats
@@ -44,10 +45,11 @@ router.get('/stats', verifyToken, isAdmin, async (req, res) => {
             }
         });
 
+        const { ipIndex } = await unifi.getSnapshot();
         const dist = {};
         activeSessions.forEach(session => {
             const nasIp = session.nasipaddress;
-            const name = apMap.get(nasIp) || `Unknown AP (${nasIp})`;
+            const name = unifi.displayName(apMap.get(nasIp), ipIndex.get(nasIp)?.name, nasIp);
             dist[name] = (dist[name] || 0) + 1;
         });
 
@@ -70,6 +72,23 @@ router.get('/stats', verifyToken, isAdmin, async (req, res) => {
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Stats error' });
+    }
+});
+
+/**
+ * GET /api/dashboard/unifi
+ * UniFi controller connection status and APs that are not ONLINE (dashboard warning).
+ */
+router.get('/unifi', verifyToken, isAdmin, async (req, res) => {
+    try {
+        const { enabled, controllers, aps } = await unifi.getSnapshot();
+        const notOnline = aps
+            .filter(ap => ap.state !== 'ONLINE')
+            .map(({ controllerLabel, name, model, ip, state }) => ({ controller: controllerLabel, name, model, ip, state }));
+        res.json({ enabled, controllers, ap_total: aps.length, not_online: notOnline });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'UniFi status error' });
     }
 });
 
@@ -160,6 +179,9 @@ router.get('/online-users', verifyToken, isAdmin, async (req, res) => {
         `;
 
         const [rows] = await db.execute(dataQuery, [...params, limit, offset]);
+        // ponytail: names are resolved after the DB sort, so sorting by AP can be off for "Unknown AP" rows
+        const { ipIndex } = await unifi.getSnapshot();
+        for (const r of rows) r.ap_name = unifi.displayName(r.ap_name, ipIndex.get(r.nasipaddress)?.name, r.nasipaddress);
         res.json({
             data: rows,
             pagination: {

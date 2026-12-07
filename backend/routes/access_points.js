@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const unifi = require('../services/unifi');
 
 // Middleware
 const { verifyToken, isAdmin } = require('../middleware/auth');
@@ -76,6 +77,22 @@ router.get('/', verifyToken, isAdmin, async (req, res) => {
                     }
                 }
             }
+        }
+
+        // 6. Enrich with UniFi (current IP, model, state, firmware). Portal works unchanged without it.
+        const { aps: unifiAps, ipIndex } = await unifi.getSnapshot();
+        const matched = new Set();
+        for (const row of results) {
+            const u = unifi.matchPortalAp(row, ipIndex, unifiAps);
+            if (u) matched.add(u);
+            row.portal_name = row.name;
+            row.name = unifi.displayName(row.name, u && u.name, row.nas_ip_address);
+            row.unifi = u || null;
+        }
+        // APs UniFi knows but the portal has no row for (e.g. offline APs that never sent accounting)
+        for (const u of unifiAps) {
+            if (matched.has(u)) continue;
+            results.push({ id: null, nas_ip_address: u.ip, mac_address: u.mac, name: u.name, portal_name: null, location: '', active_clients: 0, unifi: u });
         }
 
         res.json(results);

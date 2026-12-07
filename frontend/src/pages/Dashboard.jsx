@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
+import ApState from '../components/ApState';
 
 const Dashboard = () => {
     const [stats, setStats] = useState({ total_devices: 0, blocked_devices: 0, online_users: 0, ap_distribution: [] });
     const [radius, setRadius] = useState('unknown');
     const [recent, setRecent] = useState([]);
+    const [unifi, setUnifi] = useState({ enabled: false, controllers: [], not_online: [] });
 
     useEffect(() => {
         const load = () => {
@@ -13,6 +15,7 @@ const Dashboard = () => {
             axios.get('/api/dashboard/status').then(r => setRadius(r.data.freeradius)).catch(console.error);
             axios.get('/api/dashboard/online-users', { params: { limit: 5, sortKey: 'start_time', sortDir: 'DESC' } })
                 .then(r => setRecent(r.data.data)).catch(console.error);
+            axios.get('/api/dashboard/unifi').then(r => setUnifi(r.data)).catch(console.error);
         };
         load();
         const interval = setInterval(load, 30000);
@@ -22,6 +25,8 @@ const Dashboard = () => {
     const aps = stats.ap_distribution || [];
     const maxCount = Math.max(1, ...aps.map(a => a.count));
     const radiusOk = radius === 'active';
+    const downControllers = unifi.controllers.filter(c => !c.ok);
+    const hhmm = (t) => (t ? new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '없음');
 
     return (
         <div>
@@ -33,7 +38,40 @@ const Dashboard = () => {
                 <Link to="/devices"><b>{stats.total_devices}</b>대 등록</Link>
                 <span className={stats.blocked_devices > 0 ? 'text-danger' : undefined}><b>{stats.blocked_devices}</b>대 차단</span>
                 <span>FreeRADIUS <b className={radiusOk ? 'text-success' : 'text-danger'}>{radiusOk ? '정상' : '중지됨'}</b></span>
+                {unifi.enabled && (
+                    <Link to="/access-points" className={unifi.not_online.length > 0 ? 'text-danger' : undefined}>
+                        <b>{unifi.not_online.length}</b>대 AP 이상
+                    </Link>
+                )}
             </div>
+
+            {downControllers.map(c => (
+                <div key={c.key} className="alert-box alert-warning dashboard-alert">
+                    <b>{c.label} 연결 실패</b> ({c.error}) · 마지막 갱신 {hhmm(c.updatedAt)}. AP 상태가 최신이 아닐 수 있습니다.
+                </div>
+            ))}
+
+            {unifi.not_online.length > 0 && (
+                <section className="glass-panel dashboard-alert alert-panel">
+                    <header className="panel-header">
+                        <h3 className="text-danger">AP {unifi.not_online.length}대가 정상 상태가 아닙니다</h3>
+                        <Link to="/access-points">AP 관리 →</Link>
+                    </header>
+                    <table className="glass-table">
+                        <thead><tr><th>AP</th><th>상태</th><th>마지막 IP</th><th>컨트롤러</th></tr></thead>
+                        <tbody>
+                            {unifi.not_online.map(ap => (
+                                <tr key={ap.controller + ap.name}>
+                                    <td>{ap.name} <span className="text-muted small">{ap.model}</span></td>
+                                    <td><ApState state={ap.state} /></td>
+                                    <td className="mono">{ap.ip || '-'}</td>
+                                    <td className="text-secondary">{ap.controller}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </section>
+            )}
 
             <div className="dashboard-grid">
                 <section className="glass-panel">
