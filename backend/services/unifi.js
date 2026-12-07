@@ -153,8 +153,18 @@ const makeClient = ({ key, label, prefix }) => {
         const wantedSite = process.env[`${prefix}_SITE`];
         const sites = (await getAll('/v1/sites')).filter(s => !wantedSite || s.name === wantedSite || s.internalReference === wantedSite);
         const aps = [];
+        const clients = [];
         const fetches = [];
         for (const site of sites) {
+            // Wireless clients and the AP they are attached to (uplinkDeviceId). No SSID/RSSI in the official API.
+            fetches.push(getAll(`/v1/sites/${site.id}/clients?filter=${encodeURIComponent("type.eq('WIRELESS')")}`)
+                .then(list => {
+                    for (const c of list) {
+                        const mac = normalizeMac(c.macAddress);
+                        if (mac) clients.push({ mac, name: c.name || null, ip: c.ipAddress || null, connectedAt: c.connectedAt || null, apId: c.uplinkDeviceId || null });
+                    }
+                })
+                .catch(err => console.error(`[UniFi] ${label} clients: ${err.message}`)));
             const devices = await getAll(`/v1/sites/${site.id}/devices?filter=${encodeURIComponent("features.contains('accessPoint')")}`);
             for (const d of devices) {
                 if (!(d.features || []).includes('accessPoint')) continue; // the UDM Pro lists itself too
@@ -180,7 +190,10 @@ const makeClient = ({ key, label, prefix }) => {
             }
         }
         await Promise.all(fetches);
-        return { version: info.applicationVersion, aps };
+        const perAp = new Map();
+        for (const c of clients) perAp.set(c.apId, (perAp.get(c.apId) || 0) + 1);
+        for (const ap of aps) ap.clientCount = perAp.get(ap.id) || 0;
+        return { version: info.applicationVersion, aps, clients };
     };
 
     return { key, label, fetchAps };
@@ -221,7 +234,7 @@ const refresh = (client) => {
     state.set(client.key, s);
     if (s.inflight) return s.inflight;
     s.inflight = withDeadline(client.fetchAps(), timeoutMs() * 2)
-        .then(({ version, aps }) => Object.assign(s, { aps, version, updatedAt: new Date(), error: null }))
+        .then(({ version, aps, clients }) => Object.assign(s, { aps, clients, version, updatedAt: new Date(), error: null }))
         .catch(err => {
             s.error = describeError(err);
             s.errorAt = new Date();
@@ -260,7 +273,14 @@ const getSnapshot = async () => {
         };
     });
     const aps = list.flatMap(c => (state.get(c.key) || {}).aps || []);
-    return { enabled: list.length > 0, controllers, aps, ipIndex: buildIpIndex(aps) };
+    // MAC -> { client, ap }. The same MAC on two controllers keeps the first one found.
+    const clientsByMac = new Map();
+    for (const c of list) {
+        const st = state.get(c.key) || {};
+        const apById = new Map((st.aps || []).map(ap => [ap.id, ap]));
+        for (const cl of st.clients || []) if (!clientsByMac.has(cl.mac)) clientsByMac.set(cl.mac, { ...cl, ap: apById.get(cl.apId) || null });
+    }
+    return { enabled: list.length > 0, controllers, aps, ipIndex: buildIpIndex(aps), clientsByMac };
 };
 
 module.exports = { getSnapshot, displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, collectPages, buildMetrics };

@@ -12,6 +12,7 @@ import AccessPoints from './pages/AccessPoints';
 import OnlineUsers from './pages/OnlineUsers';
 import Invitations from './pages/Invitations';
 import Admin from './pages/Admin';
+import Troubleshoot from './pages/Troubleshoot';
 import Footer from './components/Footer';
 
 const ProtectedRoute = ({ children }) => {
@@ -86,6 +87,11 @@ const AppRoutes = () => {
       <Route path="/online-users" element={
         <AdminRoute>
           <Layout><OnlineUsers /></Layout>
+        </AdminRoute>
+      } />
+      <Route path="/troubleshoot" element={
+        <AdminRoute>
+          <Layout><Troubleshoot /></Layout>
         </AdminRoute>
       } />
       <Route path="/invitations" element={
