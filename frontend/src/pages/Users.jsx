@@ -108,10 +108,10 @@ const Users = () => {
                 <h1 style={{ margin: 0 }}>사용자 관리</h1>
 
                 <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-                    <div className="glass-panel" style={{ padding: '8px 16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <Search size={18} color="#94a3b8" />
+                    <div className="search-box">
+                        <Search size={16} color="var(--text-secondary)" />
                         <input
-                            style={{ background: 'transparent', border: 'none', color: 'white', outline: 'none', width: 'min(200px, 50vw)' }}
+                            style={{ width: 'min(220px, 50vw)' }}
                             placeholder="이름, 아이디, 그룹 검색..."
                             value={searchTerm}
                             onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
@@ -152,32 +152,32 @@ const Users = () => {
                             <tr key={user.id}>
                                 <td>{user.id}</td>
                                 <td>
-                                    <span style={{ fontWeight: 500, color: '#e2e8f0' }}>
+                                    <span style={{ fontWeight: 500 }}>
                                         {formatStudentInfo(user.grade, user.class, user.number)}
                                     </span>
                                 </td>
                                 <td>{user.real_name}</td>
-                                <td style={{ color: '#94a3b8' }}>{user.username}</td>
+                                <td className="text-secondary">{user.username}</td>
                                 <td>
                                     {user.group_name ? (
-                                        <span style={{ background: 'rgba(56, 189, 248, 0.15)', color: '#38bdf8', padding: '2px 8px', borderRadius: '4px', fontSize: '0.85rem' }}>
+                                        <span className="tag-accent">
                                             {user.group_name}
                                         </span>
                                     ) : (
-                                        <span style={{ color: '#64748b' }}>-</span>
+                                        <span className="text-muted">-</span>
                                     )}
                                 </td>
                                 <td>
                                     {user.allowed_ssids ? (
                                         <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
                                             {user.allowed_ssids.split(',').map(ssid => (
-                                                <span key={ssid} style={{ fontSize: '0.8rem', background: 'rgba(255,255,255,0.05)', padding: '2px 6px', borderRadius: '4px' }}>
+                                                <span key={ssid} className="tag-chip">
                                                     {ssid.trim()}
                                                 </span>
                                             ))}
                                         </div>
                                     ) : (
-                                        <span style={{ color: '#94a3b8', fontSize: '0.8rem' }}>전체 허용</span>
+                                        <span className="text-secondary" style={{ fontSize: '0.8rem' }}>전체 허용</span>
                                     )}
                                 </td>
                                 <td>{new Date(user.created_at).toLocaleDateString()}</td>
@@ -205,7 +205,7 @@ const Users = () => {
                         ))}
                         {portalUsers.length === 0 && (
                             <tr>
-                                <td colSpan="8" style={{ textAlign: 'center', padding: '3rem', color: '#64748b' }}>
+                                <td colSpan="8" className="text-muted" style={{ textAlign: 'center', padding: '3rem' }}>
                                     데이터가 없습니다.
                                 </td>
                             </tr>
@@ -233,8 +233,8 @@ const Users = () => {
                     <ChevronLeft size={18} />
                 </button>
 
-                <span style={{ color: '#94a3b8', fontSize: '0.9rem' }}>
-                    Page <strong style={{ color: '#f1f5f9' }}>{currentPage}</strong> of <strong>{pagination.totalPages}</strong>
+                <span className="text-secondary" style={{ fontSize: '0.9rem' }}>
+                    Page <strong style={{ color: 'var(--text-primary)' }}>{currentPage}</strong> of <strong style={{ color: 'var(--text-primary)' }}>{pagination.totalPages}</strong>
                 </span>
 
                 <button
@@ -269,21 +269,21 @@ const Users = () => {
 
             {/* Set SSID Modal */}
             {showSsidModal && (
-                <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto' }}>
+                <div className="modal-backdrop">
+                    <div className="modal-panel">
                         <h2 style={{ marginTop: 0 }}>SSID 제한 설정</h2>
-                        <p style={{ color: '#94a3b8', marginBottom: '1.5rem' }}>사용자: <strong>{ssidForm.username}</strong></p>
+                        <p className="text-secondary" style={{ marginBottom: '1.5rem' }}>사용자: <strong style={{ color: 'var(--text-primary)' }}>{ssidForm.username}</strong></p>
                         <form onSubmit={handleUpdateSsids}>
-                            <div style={{ marginBottom: '2rem' }}>
-                                <label style={{ display: 'block', marginBottom: '8px' }}>허용할 SSID (쉼표로 구분)</label>
+                            <div style={{ marginBottom: '1.5rem' }}>
+                                <label className="form-label">허용할 SSID (쉼표로 구분)</label>
                                 <input className="glass-input" placeholder="예: Staff_WiFi, IoT_Net (비워두면 모두 허용)"
                                     value={ssidForm.allowed_ssids} onChange={e => setSsidForm({ ...ssidForm, allowed_ssids: e.target.value })}
                                 />
-                                <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '8px' }}>
+                                <div className="field-hint">
                                     설정 시 해당 사용자가 등록한 모든 기기에 즉시 적용됩니다.
                                 </div>
                             </div>
-                            <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
+                            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
                                 <button type="button" className="glass-button secondary" onClick={() => setShowSsidModal(false)}>취소</button>
                                 <button type="submit" className="glass-button">저장 및 동기화</button>
                             </div>
@@ -294,14 +294,14 @@ const Users = () => {
 
             {/* Delete Modal */}
             {showDeleteModal && (
-                <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                    <div className="glass-panel" style={{ width: '400px', padding: '2rem', background: '#0f172a', border: '1px solid #ef4444', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto' }}>
-                        <h2 style={{ marginTop: 0, color: '#ef4444' }}>사용자 삭제</h2>
-                        <p style={{ color: '#cbd5e1' }}>
+                <div className="modal-backdrop">
+                    <div className="modal-panel danger">
+                        <h2 style={{ marginTop: 0, color: 'var(--danger-text)' }}>사용자 삭제</h2>
+                        <p>
                             사용자 <strong>{deleteUser?.username}</strong>을(를) 정말 삭제하시겠습니까?
                         </p>
 
-                        <div style={{ margin: '1.5rem 0', padding: '1rem', background: 'rgba(15, 23, 42, 0.5)', borderRadius: '8px', border: '1px solid #334155' }}>
+                        <div className="subtle-box" style={{ margin: '1.5rem 0', padding: '1rem' }}>
                             <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', userSelect: 'none' }}>
                                 <input
                                     type="checkbox"
@@ -309,9 +309,9 @@ const Users = () => {
                                     onChange={e => setDeleteDevices(e.target.checked)}
                                     style={{ width: '18px', height: '18px', cursor: 'pointer' }}
                                 />
-                                <span style={{ color: '#cbd5e1' }}>등록된 모든 기기도 함께 삭제</span>
+                                <span>등록된 모든 기기도 함께 삭제</span>
                             </label>
-                            <p style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: '8px', paddingLeft: '28px' }}>
+                            <p className="text-secondary" style={{ fontSize: '0.8rem', margin: '8px 0 0 0', paddingLeft: '28px' }}>
                                 {deleteDevices
                                     ? '사용자와 함께 등록된 기기들이 영구적으로 삭제됩니다.'
                                     : '기기 정보는 유지되지만 소유자 정보가 초기화됩니다.'
@@ -319,10 +319,10 @@ const Users = () => {
                             </p>
                         </div>
 
-                        <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
+                        <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
                             <button className="glass-button secondary" onClick={() => setShowDeleteModal(false)}>취소</button>
                             <button className="glass-button danger" onClick={handleDeletePortalConfirm}>
-                                <Trash2 size={16} style={{ marginRight: '8px' }} />
+                                <Trash2 size={16} />
                                 삭제하기
                             </button>
                         </div>

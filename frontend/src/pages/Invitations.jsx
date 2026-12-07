@@ -147,12 +147,12 @@ const Invitations = () => {
 
             {/* Settings Panel */}
             <div className="glass-panel" style={{ padding: '1.5rem', marginBottom: '2rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <Settings size={20} color="#94a3b8" />
+                        <Settings size={20} color="var(--text-secondary)" />
                         <div>
                             <div style={{ fontWeight: 500 }}>공개 회원가입</div>
-                            <div style={{ fontSize: '0.85rem', color: '#64748b' }}>
+                            <div className="text-muted" style={{ fontSize: '0.85rem' }}>
                                 비활성화 시 초대 코드가 있어야만 가입 가능
                             </div>
                         </div>
@@ -160,7 +160,6 @@ const Invitations = () => {
                     <button
                         className={`glass-button ${settings.public_signup_enabled === 'true' ? '' : 'secondary'}`}
                         onClick={togglePublicSignup}
-                        style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
                     >
                         {settings.public_signup_enabled === 'true' ? <ToggleRight size={20} /> : <ToggleLeft size={20} />}
                         {settings.public_signup_enabled === 'true' ? '활성화됨' : '비활성화됨'}
@@ -185,27 +184,27 @@ const Invitations = () => {
                     </thead>
                     <tbody>
                         {invitations.map(inv => (
-                            <tr key={inv.id} style={{ opacity: inv.is_active ? 1 : 0.5 }}>
+                            <tr key={inv.id} style={{ opacity: inv.is_active ? 1 : 0.55 }}>
                                 <td style={{ fontWeight: 500 }}>{inv.name || '-'}</td>
-                                <td style={{ color: '#94a3b8' }}>{inv.group_name || '-'}</td>
+                                <td className="text-secondary">{inv.group_name || '-'}</td>
                                 <td>
                                     {inv.allowed_ssids ? (
-                                        <span style={{ background: 'rgba(56, 189, 248, 0.1)', color: '#38bdf8', padding: '2px 8px', borderRadius: '4px', fontSize: '0.8rem' }}>
+                                        <span className="tag-accent">
                                             {inv.allowed_ssids}
                                         </span>
-                                    ) : <span style={{ color: '#64748b' }}>전체</span>}
+                                    ) : <span className="text-muted">전체</span>}
                                 </td>
                                 <td>
-                                    <span style={{ color: inv.max_uses && inv.used_count >= inv.max_uses ? '#ef4444' : '#4ade80' }}>
+                                    <span style={{ color: inv.max_uses && inv.used_count >= inv.max_uses ? 'var(--danger-text)' : 'var(--success-text)', fontWeight: 500 }}>
                                         {inv.used_count} / {inv.max_uses || '∞'}
                                     </span>
                                 </td>
-                                <td style={{ color: '#94a3b8' }}>{inv.click_count}</td>
-                                <td style={{ color: inv.expires_at && new Date(inv.expires_at) < new Date() ? '#ef4444' : '#94a3b8' }}>
+                                <td className="text-secondary">{inv.click_count}</td>
+                                <td style={{ color: inv.expires_at && new Date(inv.expires_at) < new Date() ? 'var(--danger-text)' : 'var(--text-secondary)' }}>
                                     {formatDate(inv.expires_at)}
                                 </td>
                                 <td>
-                                    <span className={`status-badge ${inv.is_active ? 'status-allowed' : 'status-blocked'}`} style={{ padding: '2px 8px', fontSize: '0.8rem' }}>
+                                    <span className={`status-badge ${inv.is_active ? 'status-allowed' : 'status-blocked'}`}>
                                         {inv.is_active ? '활성' : '비활성'}
                                     </span>
                                 </td>
@@ -229,7 +228,7 @@ const Invitations = () => {
                         ))}
                         {invitations.length === 0 && (
                             <tr>
-                                <td colSpan="8" style={{ textAlign: 'center', padding: '2rem', color: '#64748b' }}>
+                                <td colSpan="8" className="text-muted" style={{ textAlign: 'center', padding: '2rem' }}>
                                     생성된 초대 링크가 없습니다.
                                 </td>
                             </tr>
@@ -240,17 +239,17 @@ const Invitations = () => {
 
             {/* Create Modal */}
             {showModal && (
-                <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                    <div className="glass-panel" style={{ width: '450px', padding: '2rem', background: '#0f172a', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto' }}>
+                <div className="modal-backdrop">
+                    <div className="modal-panel medium">
                         <h2 style={{ marginTop: 0 }}>새 초대 링크 생성</h2>
                         <form onSubmit={handleCreate}>
                             <div style={{ marginBottom: '1rem' }}>
-                                <label>이름 (설명)</label>
+                                <label className="form-label">이름 (설명)</label>
                                 <input className="glass-input" placeholder="예: 1학년 신입생"
                                     value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
                             </div>
                             <div style={{ marginBottom: '1rem' }}>
-                                <label>그룹 (자동 할당)</label>
+                                <label className="form-label">그룹 (자동 할당)</label>
                                 <select className="glass-input" value={form.group_name} onChange={e => setForm({ ...form, group_name: e.target.value })}>
                                     <option value="">선택 안함</option>
                                     {groupOptions.map(g => <option key={g} value={g}>{g}</option>)}
@@ -260,23 +259,26 @@ const Invitations = () => {
                                     onChange={e => setForm({ ...form, group_name: e.target.value })} />
                             </div>
                             <div style={{ marginBottom: '1rem' }}>
-                                <label>허용 SSID (자동 할당)</label>
+                                <label className="form-label">허용 SSID (자동 할당)</label>
                                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
-                                    {ssidOptions.map(ssid => (
-                                        <label key={ssid} style={{ display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', padding: '4px 10px', background: form.allowed_ssids.split(',').map(s => s.trim()).includes(ssid) ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255,255,255,0.05)', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.1)' }}>
-                                            <input type="checkbox" checked={form.allowed_ssids.split(',').map(s => s.trim()).includes(ssid)}
-                                                onChange={e => {
-                                                    const current = form.allowed_ssids.split(',').map(s => s.trim()).filter(s => s);
-                                                    if (e.target.checked) {
-                                                        setForm({ ...form, allowed_ssids: [...current, ssid].join(',') });
-                                                    } else {
-                                                        setForm({ ...form, allowed_ssids: current.filter(s => s !== ssid).join(',') });
-                                                    }
-                                                }}
-                                            />
-                                            {ssid}
-                                        </label>
-                                    ))}
+                                    {ssidOptions.map(ssid => {
+                                        const selected = form.allowed_ssids.split(',').map(s => s.trim()).includes(ssid);
+                                        return (
+                                            <label key={ssid} className={`ssid-chip${selected ? ' selected' : ''}`}>
+                                                <input type="checkbox" checked={selected}
+                                                    onChange={e => {
+                                                        const current = form.allowed_ssids.split(',').map(s => s.trim()).filter(s => s);
+                                                        if (e.target.checked) {
+                                                            setForm({ ...form, allowed_ssids: [...current, ssid].join(',') });
+                                                        } else {
+                                                            setForm({ ...form, allowed_ssids: current.filter(s => s !== ssid).join(',') });
+                                                        }
+                                                    }}
+                                                />
+                                                {ssid}
+                                            </label>
+                                        );
+                                    })}
                                 </div>
                                 <input className="glass-input" style={{ marginTop: '8px' }} placeholder="또는 직접 입력 (쉼표로 구분)"
                                     value={form.allowed_ssids.split(',').filter(s => s.trim() && !ssidOptions.includes(s.trim())).join(', ')}
@@ -287,19 +289,19 @@ const Invitations = () => {
                                     }}
                                 />
                             </div>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '2rem' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1.5rem' }}>
                                 <div>
-                                    <label>최대 사용 횟수</label>
+                                    <label className="form-label">최대 사용 횟수</label>
                                     <input type="number" className="glass-input" placeholder="비움 = 무제한"
                                         value={form.max_uses} onChange={e => setForm({ ...form, max_uses: e.target.value })} />
                                 </div>
                                 <div>
-                                    <label>유효 기간 (일)</label>
+                                    <label className="form-label">유효 기간 (일)</label>
                                     <input type="number" className="glass-input" placeholder="비움 = 무기한"
                                         value={form.expires_days} onChange={e => setForm({ ...form, expires_days: e.target.value })} />
                                 </div>
                             </div>
-                            <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
+                            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
                                 <button type="button" className="glass-button secondary" onClick={() => setShowModal(false)}>취소</button>
                                 <button type="submit" className="glass-button">생성</button>
                             </div>

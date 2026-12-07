@@ -92,18 +92,18 @@ const AccessPoints = () => {
                     </thead>
                     <tbody>
                         {aps.map((ap, idx) => (
-                            <tr key={idx} style={{ background: 'transparent' }}>
+                            <tr key={idx}>
                                 <td>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <Router size={16} color={ap.id ? "#10b981" : "#94a3b8"} />
+                                        <Router size={16} color={ap.id ? 'var(--success)' : 'var(--text-secondary)'} />
                                         <span style={{ fontWeight: ap.id ? '600' : 'normal' }}>{ap.name}</span>
-                                        {!ap.id && <span style={{ fontSize: '0.8em', color: '#f59e0b', background: 'rgba(245,158,11,0.1)', padding: '2px 6px', borderRadius: '4px' }}>New</span>}
+                                        {!ap.id && <span className="tag-warning">New</span>}
                                     </div>
                                 </td>
                                 <td style={{ fontFamily: 'monospace', letterSpacing: '1px' }}>{ap.mac_address}</td>
                                 <td>
                                     {ap.location && (
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#94a3b8' }}>
+                                        <div className="text-secondary" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                                             <MapPin size={14} /> {ap.location}
                                         </div>
                                     )}
@@ -112,7 +112,7 @@ const AccessPoints = () => {
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                         <span style={{
                                             display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%',
-                                            background: ap.active_clients > 0 ? '#10b981' : '#334155'
+                                            background: ap.active_clients > 0 ? 'var(--success)' : 'var(--dot-inactive)'
                                         }}></span>
                                         {ap.active_clients}
                                     </div>
@@ -122,14 +122,14 @@ const AccessPoints = () => {
                                         <div style={{ display: 'flex', gap: '4px' }}>
                                             <button
                                                 className="glass-button secondary"
-                                                style={{ padding: '4px', borderRadius: '4px', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                                                style={{ padding: '4px', width: '28px', height: '28px' }}
                                                 onClick={() => openEdit(ap)}
                                             >
                                                 <Edit2 size={14} />
                                             </button>
                                             <button
                                                 className="glass-button danger"
-                                                style={{ padding: '4px', borderRadius: '4px', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                                                style={{ padding: '4px', width: '28px', height: '28px' }}
                                                 onClick={() => handleDelete(ap.id)}
                                             >
                                                 <Trash2 size={14} />
@@ -145,52 +145,44 @@ const AccessPoints = () => {
                         ))}
                     </tbody>
                 </table>
-                {!isLoading && aps.length === 0 && <div style={{ padding: '2rem', textAlign: 'center', color: '#64748b' }}>No APs found</div>}
-                {isLoading && <div style={{ padding: '2rem', textAlign: 'center', color: '#94a3b8' }}>Loading...</div>}
+                {!isLoading && aps.length === 0 && <div className="text-muted" style={{ padding: '2rem', textAlign: 'center' }}>No APs found</div>}
+                {isLoading && <div className="text-secondary" style={{ padding: '2rem', textAlign: 'center' }}>Loading...</div>}
             </div>
 
             {/* Modal */}
             {
                 showModal && (
-                    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                        <div className="glass-panel" style={{ width: '450px', padding: '2rem', background: '#0f172a', maxWidth: 'calc(100vw - 2rem)', maxHeight: '90vh', overflowY: 'auto' }}>
+                    <div className="modal-backdrop">
+                        <div className="modal-panel medium">
                             <h2 style={{ marginTop: 0 }}>{isEdit ? 'Edit AP' : 'Register AP'}</h2>
                             {error && (
-                                <div style={{
-                                    background: 'rgba(239, 68, 68, 0.2)',
-                                    border: '1px solid rgba(239, 68, 68, 0.5)',
-                                    color: '#fca5a5',
-                                    padding: '1rem',
-                                    borderRadius: '8px',
-                                    marginBottom: '1rem',
-                                    fontSize: '0.9rem'
-                                }}>
+                                <div className="alert-box alert-error" style={{ marginBottom: '1rem' }}>
                                     {error}
                                 </div>
                             )}
                             <form onSubmit={handleSubmit}>
                                 <div style={{ marginBottom: '1rem' }}>
-                                    <label>Friendly Name (Group)</label>
+                                    <label className="form-label">Friendly Name (Group)</label>
                                     <input className="glass-input" required placeholder="e.g. Conference Room"
                                         value={form.name} onChange={e => setForm({ ...form, name: e.target.value })}
                                     />
-                                    <div style={{ fontSize: '0.8em', color: '#64748b', marginTop: '4px' }}>
+                                    <div className="field-hint">
                                         APs with the same name will be grouped in Dashboard stats.
                                     </div>
                                 </div>
                                 <div style={{ marginBottom: '1rem' }}>
-                                    <label>MAC Address</label>
+                                    <label className="form-label">MAC Address</label>
                                     <input className="glass-input" required placeholder="AA-BB-CC-DD-EE-FF" readOnly={isEdit}
                                         value={form.mac_address} onChange={e => setForm({ ...form, mac_address: formatMac(e.target.value) })}
                                     />
                                 </div>
-                                <div style={{ marginBottom: '2rem' }}>
-                                    <label>Location / Remarks</label>
+                                <div style={{ marginBottom: '1.5rem' }}>
+                                    <label className="form-label">Location / Remarks</label>
                                     <input className="glass-input" placeholder="e.g. 2nd Floor, Northeast Corner"
                                         value={form.location} onChange={e => setForm({ ...form, location: e.target.value })}
                                     />
                                 </div>
-                                <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
+                                <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
                                     <button type="button" className="glass-button secondary" onClick={() => setShowModal(false)}>Cancel</button>
                                     <button type="submit" className="glass-button">Save</button>
                                 </div>

@@ -73,7 +73,7 @@ const Signup = () => {
         return (
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
                 <div className="glass-panel" style={{ padding: '2rem', textAlign: 'center' }}>
-                    <p style={{ color: '#94a3b8' }}>초대 코드 확인 중...</p>
+                    <p className="text-secondary">초대 코드 확인 중...</p>
                 </div>
             </div>
         );
@@ -84,8 +84,8 @@ const Signup = () => {
         return (
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
                 <div className="glass-panel" style={{ padding: '2rem', textAlign: 'center', maxWidth: '400px' }}>
-                    <h2 style={{ color: '#f87171', marginBottom: '1rem' }}>접근 불가</h2>
-                    <p style={{ color: '#94a3b8', marginBottom: '1.5rem' }}>{error}</p>
+                    <h2 style={{ color: 'var(--danger-text)', marginBottom: '1rem' }}>접근 불가</h2>
+                    <p className="text-secondary" style={{ marginBottom: '1.5rem' }}>{error}</p>
                     <Link to="/login" className="glass-button">로그인 페이지로</Link>
                 </div>
             </div>
@@ -95,28 +95,28 @@ const Signup = () => {
     return (
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', width: '100%', padding: '20px' }}>
             <div className="glass-panel" style={{ padding: '2.5rem', width: '100%', maxWidth: '450px' }}>
-                <h2 style={{ textAlign: 'center', marginBottom: '1.5rem', color: 'white' }}>{appName} - 회원가입</h2>
+                <h2 style={{ textAlign: 'center', marginBottom: '1.5rem' }}>{appName} - 회원가입</h2>
 
                 {invitationInfo && (
-                    <div style={{ background: 'rgba(56, 189, 248, 0.1)', border: '1px solid rgba(56, 189, 248, 0.3)', color: '#38bdf8', padding: '12px', borderRadius: '8px', marginBottom: '1.5rem', fontSize: '0.85rem' }}>
+                    <div className="alert-box alert-info" style={{ marginBottom: '1.5rem', fontSize: '0.85rem' }}>
                         <div style={{ fontWeight: 500, marginBottom: '4px' }}>{invitationInfo.name || '초대 링크'}</div>
                         {invitationInfo.group_name && <div>그룹: {invitationInfo.group_name}</div>}
                         {invitationInfo.allowed_ssids && <div>SSID: {invitationInfo.allowed_ssids}</div>}
                     </div>
                 )}
 
-                <p style={{ color: '#94a3b8', fontSize: '0.85rem', textAlign: 'center', marginBottom: '1.5rem' }}>
+                <p className="text-secondary" style={{ fontSize: '0.85rem', textAlign: 'center', marginBottom: '1.5rem' }}>
                     서비스 이용을 위해 학생 정보를 정확히 입력해주세요.
                 </p>
 
                 {error && (
-                    <div style={{ background: 'rgba(244, 63, 94, 0.2)', color: '#fb7185', padding: '10px', borderRadius: '8px', marginBottom: '1rem', border: '1px solid rgba(244, 63, 94, 0.3)', fontSize: '0.9rem' }}>
+                    <div className="alert-box alert-error" style={{ marginBottom: '1rem' }}>
                         {error}
                     </div>
                 )}
 
                 {success && (
-                    <div style={{ background: 'rgba(34, 197, 94, 0.2)', color: '#4ade80', padding: '10px', borderRadius: '8px', marginBottom: '1rem', border: '1px solid rgba(34, 197, 94, 0.3)', fontSize: '0.9rem' }}>
+                    <div className="alert-box alert-success" style={{ marginBottom: '1rem' }}>
                         회원가입 성공! 로그인 페이지로 이동합니다...
                     </div>
                 )}
@@ -159,7 +159,7 @@ const Signup = () => {
                     <div style={{ gridColumn: 'span 3', marginBottom: '10px' }}>
                         <label className="form-label">기기 MAC 주소 (선택)</label>
                         <input type="text" name="mac_address" className="glass-input" value={formData.mac_address} onChange={handleChange} placeholder="예: AA-BB-CC-DD-EE-FF" />
-                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '4px' }}>입력 시 자동으로 기기가 등록됩니다</div>
+                        <div className="field-hint">입력 시 자동으로 기기가 등록됩니다</div>
                     </div>
 
                     <div style={{ gridColumn: 'span 3', marginBottom: '10px' }}>
@@ -176,14 +176,11 @@ const Signup = () => {
                         가입 완료
                     </button>
 
-                    <div style={{ gridColumn: 'span 3', marginTop: '1.5rem', textAlign: 'center', color: '#94a3b8', fontSize: '0.9rem' }}>
-                        이미 계정이 있으신가요? <Link to="/login" style={{ color: '#3b82f6', textDecoration: 'none' }}>로그인</Link>
+                    <div className="text-secondary" style={{ gridColumn: 'span 3', marginTop: '1.5rem', textAlign: 'center', fontSize: '0.9rem' }}>
+                        이미 계정이 있으신가요? <Link to="/login" className="text-link">로그인</Link>
                     </div>
                 </form>
             </div>
-            <style>{`
-                .form-label { display: block; margin-bottom: 0.5rem; color: #94a3b8; font-size: 0.85rem; }
-            `}</style>
         </div>
     );
 };

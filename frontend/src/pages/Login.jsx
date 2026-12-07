@@ -22,19 +22,19 @@ const Login = () => {
     };
 
     return (
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', width: '100%' }}>
-            <div className="glass-panel" style={{ padding: '3rem', width: '100%', maxWidth: '400px' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', width: '100%', padding: '1rem' }}>
+            <div className="glass-panel" style={{ padding: '2.5rem', width: '100%', maxWidth: '400px' }}>
                 <h2 style={{ textAlign: 'center', marginBottom: '2rem' }}>{appName}</h2>
 
                 {error && (
-                    <div style={{ background: 'rgba(244, 63, 94, 0.2)', color: '#fb7185', padding: '10px', borderRadius: '8px', marginBottom: '1rem', border: '1px solid rgba(244, 63, 94, 0.3)' }}>
+                    <div className="alert-box alert-error" style={{ marginBottom: '1rem' }}>
                         {error}
                     </div>
                 )}
 
                 <form onSubmit={handleSubmit}>
-                    <div style={{ marginBottom: '1.5rem' }}>
-                        <label style={{ display: 'block', marginBottom: '0.5rem', color: '#94a3b8' }}>Username</label>
+                    <div style={{ marginBottom: '1.25rem' }}>
+                        <label className="form-label">Username</label>
                         <input
                             type="text"
                             className="glass-input"
@@ -44,8 +44,8 @@ const Login = () => {
                         />
                     </div>
 
-                    <div style={{ marginBottom: '2rem' }}>
-                        <label style={{ display: 'block', marginBottom: '0.5rem', color: '#94a3b8' }}>Password</label>
+                    <div style={{ marginBottom: '1.75rem' }}>
+                        <label className="form-label">Password</label>
                         <input
                             type="password"
                             className="glass-input"
@@ -59,8 +59,8 @@ const Login = () => {
                         Sign In
                     </button>
 
-                    <div style={{ marginTop: '1.5rem', textAlign: 'center', color: '#94a3b8', fontSize: '0.9rem' }}>
-                        계정이 없으신가요? <Link to="/signup" style={{ color: '#3b82f6', textDecoration: 'none' }}>회원가입</Link>
+                    <div className="text-secondary" style={{ marginTop: '1.5rem', textAlign: 'center', fontSize: '0.9rem' }}>
+                        계정이 없으신가요? <Link to="/signup" className="text-link">회원가입</Link>
                     </div>
                 </form>
             </div>
