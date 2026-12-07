@@ -560,25 +560,33 @@ router.delete('/bulk', verifyToken, isAdmin, async (req, res) => {
         return res.status(400).json({ error: 'No IDs provided' });
     }
 
+    let conn;
     try {
         if (!(await canAccessAll(req.user, ids))) {
             return res.status(403).json({ error: 'Access denied. Outside of managed scope.' });
         }
 
         const placeholders = ids.map(() => '?').join(',');
-        const [rows] = await db.execute(`SELECT mac_address FROM managed_devices WHERE id IN (${placeholders})`, ids);
+        conn = await db.getConnection();
+        await conn.beginTransaction();
+        const [rows] = await conn.execute(`SELECT mac_address FROM managed_devices WHERE id IN (${placeholders})`, ids);
 
         const macs = rows.map(r => r.mac_address);
         if (macs.length > 0) {
             const macPlaceholders = macs.map(() => '?').join(',');
-            await db.execute(`DELETE FROM radcheck WHERE username IN (${macPlaceholders})`, macs);
-            await db.execute(`DELETE FROM managed_devices WHERE id IN (${placeholders})`, ids);
+            await conn.execute(`DELETE FROM radcheck WHERE username IN (${macPlaceholders})`, macs);
+            await conn.execute(`DELETE FROM managed_devices WHERE id IN (${placeholders})`, ids);
         }
+        await conn.commit();
+        console.log(`[AUDIT] ${req.user.username} (${req.user.role}) deleted ${macs.length} devices: ${macs.join(',')}`);
 
-        res.json({ message: `Deleted ${ids.length} devices` });
+        res.json({ message: `Deleted ${macs.length} devices` });
     } catch (err) {
+        if (conn) await conn.rollback().catch(() => {});
         console.error(err);
         res.status(500).json({ error: 'Bulk delete failed' });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -588,6 +596,7 @@ router.delete('/bulk', verifyToken, isAdmin, async (req, res) => {
  */
 router.delete('/:id', verifyToken, isAdmin, async (req, res) => {
     const { id } = req.params;
+    let conn;
     try {
         const [rows] = await db.execute('SELECT mac_address, user_id FROM managed_devices WHERE id = ?', [id]);
         if (rows.length === 0) return res.status(404).json({ error: 'Device not found' });
@@ -611,15 +620,20 @@ router.delete('/:id', verifyToken, isAdmin, async (req, res) => {
         }
 
         const mac_address = device.mac_address;
-        // Remove from radcheck
-        await db.execute('DELETE FROM radcheck WHERE username = ?', [mac_address]);
-        // Remove from managed_devices
-        await db.execute('DELETE FROM managed_devices WHERE id = ?', [id]);
+        conn = await db.getConnection();
+        await conn.beginTransaction();
+        await conn.execute('DELETE FROM radcheck WHERE username = ?', [mac_address]);
+        await conn.execute('DELETE FROM managed_devices WHERE id = ?', [id]);
+        await conn.commit();
+        console.log(`[AUDIT] ${req.user.username} (${req.user.role}) deleted device ${mac_address}`);
 
         res.json({ message: 'Device removed' });
     } catch (err) {
+        if (conn) await conn.rollback().catch(() => {});
         console.error(err);
         res.status(500).json({ error: 'Server Error' });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
