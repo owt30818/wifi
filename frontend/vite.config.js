@@ -7,7 +7,7 @@ const commit = (() => {
   try { return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() }
   catch { return 'dev' }
 })()
-const buildId = `${commit} · ${new Date().toISOString().slice(0, 10)}`
+const buildId = `${commit} · ${new Date().toLocaleDateString('sv-SE') // YYYY-MM-DD in the build machine's timezone}`
 
 // https://vitejs.dev/config/
 export default defineConfig({
