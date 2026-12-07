@@ -87,6 +87,7 @@ if (cluster.isMaster) {
     app.use('/api/dashboard', apiLimiter, dashboardRoutes);
     app.use('/api/users', apiLimiter, userRoutes);
     app.use('/api/access-points', apiLimiter, accessPointsRouter);
+    app.use('/api/troubleshoot', apiLimiter, require('./routes/troubleshoot'));
     app.use('/api/invitations', apiLimiter, invitationsRouter);
     app.use('/api/settings', apiLimiter, require('./routes/settings'));
 

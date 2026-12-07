@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
-import { Search, Wifi, Eye, Activity } from 'lucide-react';
+import { Search, Wifi, Eye, Activity, Stethoscope } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { formatMac } from '../utils/macUtils';
 
 const OnlineUsers = () => {
@@ -178,7 +179,10 @@ const OnlineUsers = () => {
                                 <td className="text-secondary" style={{ fontSize: '0.85em' }}>
                                     {new Date(session.start_time).toLocaleString()}
                                 </td>
-                                <td>
+                                <td style={{ display: 'flex', gap: '4px' }}>
+                                    <Link to={`/troubleshoot?mac=${session.mac_address}`} className="glass-button secondary" style={{ padding: '6px' }} title="장애 조회">
+                                        <Stethoscope size={16} />
+                                    </Link>
                                     <a href={`/devices?search=${session.mac_address}&searchType=mac`} className="glass-button secondary" style={{ padding: '6px' }} title="View Device Details">
                                         <Eye size={16} />
                                     </a>

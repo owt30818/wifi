@@ -88,6 +88,7 @@ All routes follow a RESTful pattern and are mounted under `/api`:
 - `/api/users` - Portal user management
 - `/api/access-points` - AP status and client counts (enriched with UniFi state/model/firmware when configured)
 - `/api/invitations` - Signup invitation codes
+- `/api/troubleshoot` - Per-device diagnosis (`/search?q=`, `/device/:mac`): portal registration, radcheck policy, radacct sessions, radpostauth accept/reject, UniFi client + AP state; rules in `backend/services/diagnose.js`
 - `/api/settings` - Application settings (configurable APP_NAME)
 
 **Public routes (no JWT):**
@@ -120,6 +121,7 @@ All routes follow a RESTful pattern and are mounted under `/api`:
 - `Users.jsx` - Admin-only: Portal user management
 - `AccessPoints.jsx` - Admin-only: AP status monitoring
 - `Invitations.jsx` - Admin-only: Manage signup invitation codes
+- `Troubleshoot.jsx` - Admin-only: "인터넷이 끊겨요/느려요" lookup by MAC/alias/IP with rule-based diagnosis
 - `MyDevice.jsx` - Regular user view: Self-service device registration
 - `Admin.jsx` - Admin user management (super admin only)
 - `Login.jsx`, `Signup.jsx` - Authentication pages
@@ -183,7 +185,7 @@ JWT_SECRET=your_secure_random_secret_key
 CORS_ORIGINS=http://localhost:3000
 ```
 
-**UniFi integration (optional, `backend/.env`):** `UNIFI_UDM_*` and `UNIFI_OS_SERVER_*` (`_URL`, `_API_KEY`, `_CA_CERT`, `_SITE`), see `backend/.env.example`. Empty URL/key = that controller is skipped. `backend/services/unifi.js` calls the official local Network Integration API (read-only GETs), caches 60s per worker, pins the controller cert. Self-check: `node backend/test_unifi.js`.
+**UniFi integration (optional, `backend/.env`):** `UNIFI_UDM_*` and `UNIFI_OS_SERVER_*` (`_URL`, `_API_KEY`, `_CA_CERT`, `_SITE`), see `backend/.env.example`. Empty URL/key = that controller is skipped. `backend/services/unifi.js` calls the official local Network Integration API (read-only GETs), caches 60s per worker, pins the controller cert. Self-checks: `node backend/test_unifi.js`, `node backend/test_troubleshoot.js`.
 
 **Frontend `.env` (optional):**
 ```

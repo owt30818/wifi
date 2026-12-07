@@ -47,6 +47,7 @@ router.get('/', verifyToken, isAdmin, async (req, res) => {
                 portal_name: ap.name,
                 name: unifi.displayName(ap.name, u && u.name, ap.nas_ip_address),
                 active_clients: (ip && statsMap[ip]) ? statsMap[ip].active_clients : 0,
+                unifi_clients: u ? u.clientCount ?? null : null,
                 unifi: u || null,
             };
         });
@@ -83,6 +84,7 @@ router.get('/', verifyToken, isAdmin, async (req, res) => {
                         portal_name: tempName,
                         location: '',
                         active_clients: stats.active_clients,
+                        unifi_clients: u ? u.clientCount ?? null : null,
                         unifi: u || null,
                     });
                 } catch (insertErr) {
@@ -96,7 +98,7 @@ router.get('/', verifyToken, isAdmin, async (req, res) => {
         // 6. APs UniFi knows but the portal has no row for (e.g. offline APs that never sent accounting)
         for (const u of unifiAps) {
             if (matched.has(u)) continue;
-            results.push({ id: null, nas_ip_address: u.ip, mac_address: u.mac, name: u.name, portal_name: null, location: '', active_clients: 0, unifi: u });
+            results.push({ id: null, nas_ip_address: u.ip, mac_address: u.mac, name: u.name, portal_name: null, location: '', active_clients: 0, unifi_clients: u.clientCount ?? null, unifi: u });
         }
 
         res.json(results);

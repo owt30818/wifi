@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../utils/theme';
-import { Wifi, LogOut, LayoutDashboard, Smartphone, Users, Router, Settings, Activity, Ticket, Sun, Moon } from 'lucide-react';
+import { Wifi, LogOut, LayoutDashboard, Smartphone, Users, Router, Settings, Activity, Ticket, Stethoscope, Sun, Moon } from 'lucide-react';
 
 const Navbar = () => {
     const appName = import.meta.env.VITE_APP_NAME || 'WIFI Admin Portal';
@@ -28,6 +28,7 @@ const Navbar = () => {
                         <div className="nav-group-label">운영</div>
                         {link('/', <LayoutDashboard size={16} />, '대시보드')}
                         {link('/online-users', <Activity size={16} />, '접속자 현황')}
+                        {link('/troubleshoot', <Stethoscope size={16} />, '장애 조회')}
                         {link('/devices', <Smartphone size={16} />, '단말기 관리')}
                         {isSuperAdmin() && link('/access-points', <Router size={16} />, 'AP 관리')}
                     </div>

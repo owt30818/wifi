@@ -122,7 +122,7 @@ const AccessPoints = () => {
                             <th>펌웨어</th>
                             <th>MAC (포털 등록)</th>
                             <th>위치</th>
-                            <th className="num">접속자</th>
+                            <th className="num" title="RADIUS: 포털 인증 세션 / UniFi: RADIUS를 쓰지 않는 SSID를 포함한 모든 무선 기기">접속자 (RADIUS / UniFi)</th>
                             <th></th>
                         </tr>
                     </thead>
@@ -179,6 +179,7 @@ const AccessPoints = () => {
                                             background: ap.active_clients > 0 ? 'var(--success)' : 'var(--dot-inactive)'
                                         }}></span>
                                         {ap.active_clients}
+                                        <span className="text-muted"> / {ap.unifi_clients ?? '-'}</span>
                                     </div>
                                 </td>
                                 <td>
