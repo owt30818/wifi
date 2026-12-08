@@ -165,32 +165,24 @@ const makeClient = ({ key, label, prefix }) => {
         return collectPages(offset => get(`${path}${sep}limit=200&offset=${offset}`));
     };
 
-    const fetchAps = async () => {
+    const fetchAps = async (onRadius = () => {}) => {
         const info = await get('/v1/info');
         const wantedSite = process.env[`${prefix}_SITE`];
         const sites = (await getAll('/v1/sites')).filter(s => !wantedSite || s.name === wantedSite || s.internalReference === wantedSite);
         const aps = [];
         const clients = [];
-        const radiusMismatch = [];
-        let radiusFailed = false;
-        let radiusPending = 0;
+        const radiusChecks = [];
+        let radiusErr = null;
         const fetches = [];
         for (const site of sites) {
-            // The official API has no RADIUS profiles; the classic one does. Failure keeps the previous result.
-            // Not in `fetches`: a slow classic API must not delay the AP list or push it past the refresh deadline.
-            // ponytail: still running when the APs are done = previous result kept; next refresh retries.
+            // The official API has no RADIUS profiles; the classic one does.
             if (site.internalReference) {
-                radiusPending++;
-                get(`/api/s/${encodeURIComponent(site.internalReference)}/rest/radiusprofile`, '/proxy/network')
+                radiusChecks.push(get(`/api/s/${encodeURIComponent(site.internalReference)}/rest/radiusprofile`, '/proxy/network')
                     .then(r => {
                         if (!Array.isArray(r?.data)) throw new Error('unexpected radiusprofile payload');
-                        radiusMismatch.push(...acctSecretMismatches(r.data));
+                        return acctSecretMismatches(r.data);
                     })
-                    .catch(err => {
-                        radiusFailed = true;
-                        console.error(`[UniFi] ${label} radiusprofile: ${err?.status || err?.code || 'parse error'}`);
-                    })
-                    .finally(() => { radiusPending--; });
+                    .catch(err => { radiusErr = radiusErr || err; return []; })); // handled now: AP fetches below may still throw
             }
             // Wireless clients and the AP they are attached to (uplinkDeviceId). No SSID/RSSI in the official API.
             fetches.push(getAll(`/v1/sites/${site.id}/clients?filter=${encodeURIComponent("type.eq('WIRELESS')")}`)
@@ -225,11 +217,17 @@ const makeClient = ({ key, label, prefix }) => {
                     .then(([stats, detail]) => { ap.metrics = buildMetrics(stats, detail); }));
             }
         }
+        // Not awaited with the APs: a slow classic API must not delay the AP list or push it past the refresh
+        // deadline. Whenever it answers (even after this refresh) onRadius stores it; a failure keeps the previous one.
+        Promise.all(radiusChecks).then(lists => {
+            if (!radiusErr) return onRadius(lists.flat());
+            console.error(`[UniFi] ${label} radiusprofile: ${radiusErr.status || radiusErr.code || 'parse error'}`);
+        });
         await Promise.all(fetches);
         const perAp = new Map();
         for (const c of clients) perAp.set(c.apId, (perAp.get(c.apId) || 0) + 1);
         for (const ap of aps) ap.clientCount = perAp.get(ap.id) || 0;
-        return { version: info.applicationVersion, aps, clients, radiusMismatch: radiusFailed || radiusPending ? null : radiusMismatch };
+        return { version: info.applicationVersion, aps, clients };
     };
 
     return { key, label, fetchAps };
@@ -269,12 +267,8 @@ const refresh = (client) => {
     const s = state.get(client.key) || {};
     state.set(client.key, s);
     if (s.inflight) return s.inflight;
-    s.inflight = withDeadline(client.fetchAps(), timeoutMs() * 2)
-        .then(({ version, aps, clients, radiusMismatch }) => Object.assign(s, {
-            aps, clients,
-            radiusMismatch: radiusMismatch ?? s.radiusMismatch ?? [],
-            version, updatedAt: new Date(), error: null,
-        }))
+    s.inflight = withDeadline(client.fetchAps(mismatch => { s.radiusMismatch = mismatch; }), timeoutMs() * 2)
+        .then(({ version, aps, clients }) => Object.assign(s, { aps, clients, version, updatedAt: new Date(), error: null }))
         .catch(err => {
             s.error = describeError(err);
             s.errorAt = new Date();

@@ -2,7 +2,7 @@
 const assert = require('assert');
 const https = require('https');
 const { EventEmitter } = require('events');
-const { displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, collectPages, buildMetrics, refreshAll } = require('./services/unifi');
+const { displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, collectPages, buildMetrics, refreshAll, getSnapshot } = require('./services/unifi');
 
 assert.strictEqual(normalizeMac('d0:21:f9:6a:d1:51'), 'D0-21-F9-6A-D1-51');
 assert.strictEqual(normalizeMac('bad'), null);
@@ -65,7 +65,7 @@ assert.strictEqual(buildMetrics(null, null), null);
         const req = new EventEmitter();
         req.destroy = (e) => process.nextTick(() => req.emit('error', e));
         if (spec.hang) return req; // never answers
-        process.nextTick(() => {
+        (spec.delay ? (f) => setTimeout(f, spec.delay) : process.nextTick)(() => {
             if (spec.err) return req.emit('error', spec.err);
             const res = new EventEmitter();
             res.statusCode = spec.status ?? 200;
@@ -155,6 +155,14 @@ assert.strictEqual(buildMetrics(null, null), null);
         assert.strictEqual(snap.aps.length, 1);
         assert.deepStrictEqual(snap.radiusMismatch, [{ controller: 'UDM Pro', profile: 'wifiradius' }]);
         assert.strictEqual(logs.length, 0);
+
+        // 5c) radiusprofile answers after the APs are done -> stored when it arrives, not dropped
+        radiusResponder = () => ({ delay: 50, body: { data: [{ name: 'late', accounting_enabled: true, auth_servers: [{ ip: '1.1.1.1', x_secret: 'A' }], acct_servers: [{ ip: '1.1.1.1', x_secret: 'B' }] }] } });
+        snap = await refreshAll();
+        assert.strictEqual(snap.controllers[0].ok, true);
+        assert.deepStrictEqual(snap.radiusMismatch, [{ controller: 'UDM Pro', profile: 'wifiradius' }]);
+        await new Promise(r => setTimeout(r, 100));
+        assert.deepStrictEqual((await getSnapshot()).radiusMismatch, [{ controller: 'UDM Pro', profile: 'late' }]);
 
         // 6) Fixed secrets on radiusprofile -> mismatch clears
         logs.length = 0;

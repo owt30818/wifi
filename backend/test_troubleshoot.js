@@ -59,9 +59,13 @@ const uapA = { id: 'a', name: 'LR-A', ip: '10.0.0.1', mac: 'D0-21-F9-6A-00-01' }
 const uapB = { id: 'b', name: 'LR-B', ip: '10.0.0.2', mac: 'D0-21-F9-6A-00-11' };
 const uapC = { id: 'c', name: 'LR-C', ip: '10.0.0.3', mac: 'D0-21-F9-6A-00-21' };
 const busy = [{ ap_id: 'a', clients: 3 }, { ap_id: 'b', clients: '5' }, { ap_id: 'c', clients: 1 }, { ap_id: 'gone', clients: 9 }];
-const acct = [{ nasipaddress: '10.0.0.1', bssid: 'X' }, { nasipaddress: '9.9.9.9', bssid: 'D0-21-F9-6A-00-13' }];
+const acct = [{ nasipaddress: '10.0.0.1', bssid: 'X', recent: 1 }, { nasipaddress: '9.9.9.9', bssid: 'D0-21-F9-6A-00-13', recent: '1' }];
 assert.deepStrictEqual(findAcctGaps(busy, acct, [uapA, uapB, uapC]).map(g => [g.name, g.clients]), [['LR-C', 1]]);
-assert.match(texts({ unifiClient: { ap: ap() }, acctMissing: true }), /세션 기록\(accounting\)이 들어오지 않습니다/);
+// Old open session on C (no interim updates): counts only while that device is still connected
+const openOnC = [...acct, { nasipaddress: '10.0.0.3', bssid: null, mac: 'aa:bb:cc:dd:ee:ff', recent: 0 }];
+assert.deepStrictEqual(findAcctGaps(busy, openOnC, [uapA, uapB, uapC], new Set(['AA-BB-CC-DD-EE-FF'])), []);
+assert.deepStrictEqual(findAcctGaps(busy, openOnC, [uapA, uapB, uapC], new Set()).map(g => g.name), ['LR-C']);
+assert.match(texts({ unifiClient: { ap: ap() }, acctMissing: true }), /세션 기록\(accounting\)이 없습니다/);
 assert.doesNotMatch(texts({ unifiClient: { ap: ap() } }), /accounting/);
 
 // RADIUS profile: acct secret != auth secret on the same server -> profile name only (never the secret)
