@@ -173,11 +173,15 @@ const makeClient = ({ key, label, prefix }) => {
         const clients = [];
         const radiusMismatch = [];
         let radiusFailed = false;
+        let radiusPending = 0;
         const fetches = [];
         for (const site of sites) {
             // The official API has no RADIUS profiles; the classic one does. Failure keeps the previous result.
+            // Not in `fetches`: a slow classic API must not delay the AP list or push it past the refresh deadline.
+            // ponytail: still running when the APs are done = previous result kept; next refresh retries.
             if (site.internalReference) {
-                fetches.push(get(`/api/s/${encodeURIComponent(site.internalReference)}/rest/radiusprofile`, '/proxy/network')
+                radiusPending++;
+                get(`/api/s/${encodeURIComponent(site.internalReference)}/rest/radiusprofile`, '/proxy/network')
                     .then(r => {
                         if (!Array.isArray(r?.data)) throw new Error('unexpected radiusprofile payload');
                         radiusMismatch.push(...acctSecretMismatches(r.data));
@@ -185,7 +189,8 @@ const makeClient = ({ key, label, prefix }) => {
                     .catch(err => {
                         radiusFailed = true;
                         console.error(`[UniFi] ${label} radiusprofile: ${err?.status || err?.code || 'parse error'}`);
-                    }));
+                    })
+                    .finally(() => { radiusPending--; });
             }
             // Wireless clients and the AP they are attached to (uplinkDeviceId). No SSID/RSSI in the official API.
             fetches.push(getAll(`/v1/sites/${site.id}/clients?filter=${encodeURIComponent("type.eq('WIRELESS')")}`)
@@ -224,7 +229,7 @@ const makeClient = ({ key, label, prefix }) => {
         const perAp = new Map();
         for (const c of clients) perAp.set(c.apId, (perAp.get(c.apId) || 0) + 1);
         for (const ap of aps) ap.clientCount = perAp.get(ap.id) || 0;
-        return { version: info.applicationVersion, aps, clients, radiusMismatch: radiusFailed ? null : radiusMismatch };
+        return { version: info.applicationVersion, aps, clients, radiusMismatch: radiusFailed || radiusPending ? null : radiusMismatch };
     };
 
     return { key, label, fetchAps };

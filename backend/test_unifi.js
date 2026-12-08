@@ -64,6 +64,7 @@ assert.strictEqual(buildMetrics(null, null), null);
     const respond = (spec) => (cb) => {
         const req = new EventEmitter();
         req.destroy = (e) => process.nextTick(() => req.emit('error', e));
+        if (spec.hang) return req; // never answers
         process.nextTick(() => {
             if (spec.err) return req.emit('error', spec.err);
             const res = new EventEmitter();
@@ -145,6 +146,15 @@ assert.strictEqual(buildMetrics(null, null), null);
         assert.strictEqual(snap.controllers[0].ok, true);
         assert.deepStrictEqual(snap.radiusMismatch, [{ controller: 'UDM Pro', profile: 'wifiradius' }]);
         assert.match(logs[0], /radiusprofile: parse error$/);
+
+        // 5b) radiusprofile never answers -> AP refresh does not wait for it, previous mismatch kept
+        logs.length = 0;
+        radiusResponder = () => ({ hang: true });
+        snap = await refreshAll();
+        assert.strictEqual(snap.controllers[0].ok, true);
+        assert.strictEqual(snap.aps.length, 1);
+        assert.deepStrictEqual(snap.radiusMismatch, [{ controller: 'UDM Pro', profile: 'wifiradius' }]);
+        assert.strictEqual(logs.length, 0);
 
         // 6) Fixed secrets on radiusprofile -> mismatch clears
         logs.length = 0;

@@ -230,6 +230,9 @@ mysql -u radius -p -e "SELECT 1;"
 **증상**
 - 대시보드에 "RADIUS 프로필 … 인증 secret과 accounting secret이 다릅니다" 또는 "세션 기록 누락 의심 AP N대" 경고
   (UniFi 상 ONLINE 이고 최근 6시간 접속자가 있는데 `radacct` 에 그 AP 의 NAS IP·BSSID 기록이 없음)
+  - `radacct` 기록 = 최근 6시간 안에 시작·종료된 세션, 또는 24시간 안에 시작해 아직 열려 있는 세션.
+    이 서버는 interim update 가 꺼져 있어 오래 붙어 있는 기기는 시작 이후 갱신이 없으므로 열린 세션도 기록으로 칩니다.
+  - 그래서 accounting 이 막 끊긴 직후에는 그 전에 열린 세션 때문에 경고가 최대 24시간 늦게 뜰 수 있습니다.
 - 트러블슈팅 결과에 "최근 6시간 RADIUS 세션 기록(accounting)이 들어오지 않습니다"
 - 접속자 현황에 특정 컨트롤러의 AP 가 아예 나오지 않음
 

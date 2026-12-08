@@ -2,7 +2,7 @@
  * Per-device troubleshooting ("인터넷이 끊겨요 / 느려요").
  * Combines portal registration, RADIUS auth/accounting and UniFi client/AP state.
  * All queries are bounded and use existing indexes (radacct.callingstationid,
- * radacct.framedipaddress, radpostauth.username).
+ * radacct.framedipaddress, radacct.acctstarttime via apHistory.accountingGaps, radpostauth.username).
  */
 const express = require('express');
 const router = express.Router();
