@@ -17,6 +17,8 @@ const CONTROLLERS = [
 
 const timeoutMs = () => parseInt(process.env.UNIFI_TIMEOUT_MS, 10) || 5000;
 const cacheMs = () => (parseInt(process.env.UNIFI_CACHE_SEC, 10) || 60) * 1000;
+// Keep the last successful clients list across brief fetch failures, then drop it so stale devices expire.
+const CLIENTS_STALE_MS = 5 * 60 * 1000;
 
 // AA-BB-CC-DD-EE-FF, or null
 const normalizeMac = (mac) => {
@@ -237,7 +239,7 @@ const makeClient = ({ key, label, prefix }) => {
 // Per-worker cache. ponytail: each cluster worker polls on its own (2 workers x 2 controllers per minute); move to the master or DB if workers grow.
 let clients;
 let clientsBuiltAt = 0;
-const state = new Map(); // key -> { aps, version, updatedAt, error, errorAt, inflight }
+const state = new Map(); // key -> { aps, clients, clientsAt, version, updatedAt, error, errorAt, inflight }
 
 // Built once; rebuilt after the cache period while one has a config error (e.g. the CA file was missing at startup).
 const getClients = () => {
@@ -269,7 +271,18 @@ const refresh = (client) => {
     state.set(client.key, s);
     if (s.inflight) return s.inflight;
     s.inflight = withDeadline(client.fetchAps(mismatch => { s.radiusMismatch = mismatch; }), timeoutMs() * 2)
-        .then(({ version, aps, clients }) => Object.assign(s, { aps, clients: clients ?? s.clients, version, updatedAt: new Date(), error: null }))
+        .then(({ version, aps, clients }) => {
+            const now = Date.now();
+            const keepClients = s.clients && s.clientsAt != null && now - s.clientsAt < CLIENTS_STALE_MS;
+            Object.assign(s, {
+                aps,
+                clients: clients ?? (keepClients ? s.clients : []),
+                clientsAt: clients ? now : s.clientsAt,
+                version,
+                updatedAt: new Date(now),
+                error: null,
+            });
+        })
         .catch(err => {
             s.error = describeError(err);
             s.errorAt = new Date();

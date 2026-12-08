@@ -181,27 +181,53 @@ assert.strictEqual(buildMetrics(null, null), null);
         assert.doesNotMatch(logs[0], new RegExp(secretToken));
         assert.doesNotMatch(logs[0], /x_secret/);
 
-        // 8) Clients fetch failure (HTTP 500) -> keep previous clientsByMac, log error; later empty 200 clears it
-        infoResponder = () => ({ body: { applicationVersion: '9.0.0' } });
-        radiusResponder = () => ({ body: { data: [] } });
-        clientsResponder = () => ({ body: { data: [{ macAddress: 'aa:bb:cc:dd:ee:ff', name: 'laptop', ipAddress: '10.0.1.5', connectedAt: '2026-12-08T00:00:00Z', uplinkDeviceId: 'ap1' }], totalCount: 1 } });
-        snap = await refreshAll();
-        assert.strictEqual(snap.controllers[0].ok, true);
-        assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-FF')?.ap?.id, 'ap1');
+        // 8) Clients fetch failure (HTTP 500) -> keep previous clientsByMac while under 5 min, drop once expired; successful load refreshes list/timestamp
+        const origNow = Date.now;
+        try {
+            infoResponder = () => ({ body: { applicationVersion: '9.0.0' } });
+            radiusResponder = () => ({ body: { data: [] } });
+            const oneClient = () => ({ body: { data: [{ macAddress: 'aa:bb:cc:dd:ee:ff', name: 'laptop', ipAddress: '10.0.1.5', connectedAt: '2026-12-08T00:00:00Z', uplinkDeviceId: 'ap1' }], totalCount: 1 } });
+            clientsResponder = oneClient;
+            snap = await refreshAll();
+            assert.strictEqual(snap.controllers[0].ok, true);
+            assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-FF')?.ap?.id, 'ap1');
 
-        logs.length = 0;
-        clientsResponder = () => ({ status: 500, body: 'err' });
-        snap = await refreshAll();
-        assert.strictEqual(snap.controllers[0].ok, true);
-        assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-FF')?.ap?.id, 'ap1');
-        assert.strictEqual(logs.length, 1);
-        assert.match(logs[0], /clients:.*HTTP 500/);
+            logs.length = 0;
+            clientsResponder = () => ({ status: 500, body: 'err' });
+            snap = await refreshAll();
+            assert.strictEqual(snap.controllers[0].ok, true);
+            assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-FF')?.ap?.id, 'ap1');
+            assert.strictEqual(logs.length, 1);
+            assert.match(logs[0], /clients:.*HTTP 500/);
 
-        logs.length = 0;
-        clientsResponder = () => ({ body: { data: [], totalCount: 0 } });
-        snap = await refreshAll();
-        assert.strictEqual(snap.clientsByMac.size, 0);
-        assert.strictEqual(logs.length, 0);
+            // Once last successful clients load is older than 5 minutes, kept list expires
+            const later = origNow() + 5 * 60 * 1000 + 1000;
+            Date.now = () => later;
+            logs.length = 0;
+            snap = await refreshAll();
+            assert.strictEqual(snap.controllers[0].ok, true);
+            assert.strictEqual(snap.clientsByMac.has('AA-BB-CC-DD-EE-FF'), false);
+            assert.strictEqual(snap.clientsByMac.size, 0);
+            assert.strictEqual(logs.length, 1);
+            assert.match(logs[0], /clients:.*HTTP 500/);
+
+            // Successful load restores list and refreshes timestamp, so an immediate failure keeps it again
+            clientsResponder = oneClient;
+            snap = await refreshAll();
+            assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-FF')?.ap?.id, 'ap1');
+
+            clientsResponder = () => ({ status: 500, body: 'err' });
+            snap = await refreshAll();
+            assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-FF')?.ap?.id, 'ap1');
+
+            logs.length = 0;
+            clientsResponder = () => ({ body: { data: [], totalCount: 0 } });
+            snap = await refreshAll();
+            assert.strictEqual(snap.clientsByMac.size, 0);
+            assert.strictEqual(logs.length, 0);
+        } finally {
+            Date.now = origNow;
+        }
     } finally {
         https.get = origGet;
         console.error = origError;
