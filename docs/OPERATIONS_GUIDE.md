@@ -256,7 +256,7 @@ mysql -u radius -p radius -e "SELECT reply, COUNT(*), MAX(authdate) FROM radpost
 - UDM: Settings > Profiles > RADIUS > `wifiradius` 에서 Accounting 서버의 Shared Secret 을
   Authentication 서버 secret 과 같게 저장 (FreeRADIUS `clients.conf` 의 해당 client secret 과 같아야 함)
 - 저장 후 몇 분 안에 `radacct` 에 해당 AP 의 새 행이 생기고, 로그의 `invalid Request Authenticator` 가 멈추는지 확인
-- FreeRADIUS·포털 재시작은 필요 없습니다. 대시보드 경고는 최대 5분(누락 AP) / 1분(프로필) 뒤 사라집니다.
+- FreeRADIUS·포털 재시작은 필요 없습니다. 프로필 경고는 최대 1분 뒤 사라집니다. 누락 AP 경고는 해당 AP 에서 새 accounting 이 1건 이상 들어온 뒤 최대 5분(캐시 주기) 내 사라지며, 최근 6시간 내 접속자가 있었지만 설정 수정 뒤 accounting 이 아직 오지 않은 AP 는 최대 6시간까지 계속 표시됩니다.
 
 **장애 기록**
 

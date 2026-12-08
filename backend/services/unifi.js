@@ -149,7 +149,7 @@ const makeClient = ({ key, label, prefix }) => {
             res.on('error', reject);
             res.on('end', () => {
                 if (res.statusCode === 200) {
-                    try { return resolve(JSON.parse(body)); } catch (e) { return reject(e); }
+                    try { return resolve(JSON.parse(body)); } catch (_) { return reject(new Error(`GET ${path} -> parse error`)); }
                 }
                 const err = new Error(`GET ${path} -> HTTP ${res.statusCode}`);
                 err.status = res.statusCode;
@@ -172,13 +172,20 @@ const makeClient = ({ key, label, prefix }) => {
         const aps = [];
         const clients = [];
         const radiusMismatch = [];
+        let radiusFailed = false;
         const fetches = [];
         for (const site of sites) {
-            // The official API has no RADIUS profiles; the classic one does. Failure only loses this check.
+            // The official API has no RADIUS profiles; the classic one does. Failure keeps the previous result.
             if (site.internalReference) {
                 fetches.push(get(`/api/s/${encodeURIComponent(site.internalReference)}/rest/radiusprofile`, '/proxy/network')
-                    .then(r => radiusMismatch.push(...acctSecretMismatches(r.data)))
-                    .catch(err => console.error(`[UniFi] ${label} radiusprofile: ${err.message}`)));
+                    .then(r => {
+                        if (!Array.isArray(r?.data)) throw new Error('unexpected radiusprofile payload');
+                        radiusMismatch.push(...acctSecretMismatches(r.data));
+                    })
+                    .catch(err => {
+                        radiusFailed = true;
+                        console.error(`[UniFi] ${label} radiusprofile: ${err?.status || err?.code || 'parse error'}`);
+                    }));
             }
             // Wireless clients and the AP they are attached to (uplinkDeviceId). No SSID/RSSI in the official API.
             fetches.push(getAll(`/v1/sites/${site.id}/clients?filter=${encodeURIComponent("type.eq('WIRELESS')")}`)
@@ -217,7 +224,7 @@ const makeClient = ({ key, label, prefix }) => {
         const perAp = new Map();
         for (const c of clients) perAp.set(c.apId, (perAp.get(c.apId) || 0) + 1);
         for (const ap of aps) ap.clientCount = perAp.get(ap.id) || 0;
-        return { version: info.applicationVersion, aps, clients, radiusMismatch };
+        return { version: info.applicationVersion, aps, clients, radiusMismatch: radiusFailed ? null : radiusMismatch };
     };
 
     return { key, label, fetchAps };
@@ -258,7 +265,11 @@ const refresh = (client) => {
     state.set(client.key, s);
     if (s.inflight) return s.inflight;
     s.inflight = withDeadline(client.fetchAps(), timeoutMs() * 2)
-        .then(({ version, aps, clients, radiusMismatch }) => Object.assign(s, { aps, clients, radiusMismatch, version, updatedAt: new Date(), error: null }))
+        .then(({ version, aps, clients, radiusMismatch }) => Object.assign(s, {
+            aps, clients,
+            radiusMismatch: radiusMismatch ?? s.radiusMismatch ?? [],
+            version, updatedAt: new Date(), error: null,
+        }))
         .catch(err => {
             s.error = describeError(err);
             s.errorAt = new Date();
