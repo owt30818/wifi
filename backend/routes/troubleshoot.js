@@ -9,6 +9,7 @@ const router = express.Router();
 const db = require('../db');
 const unifi = require('../services/unifi');
 const { diagnose } = require('../services/diagnose');
+const apHistory = require('../services/apHistory');
 const { verifyToken, isAdmin } = require('../middleware/auth');
 
 const AUTH_ROWS = 200; // newest radpostauth rows per MAC to look at (a looping device can have 100k+)
@@ -86,6 +87,8 @@ router.get('/device/:mac', verifyToken, isAdmin, async (req, res) => {
         const unifiClient = clientsByMac.get(mac) || null;
         const sessionAp = session ? ipIndex.get(session.nasipaddress) || null : null;
 
+        const ap = unifiClient?.ap || sessionAp;
+        const gaps = ap ? await apHistory.accountingGaps().catch(() => []) : [];
         const blocked = device?.status === 'blocked' || checks.some(c => c.attribute === 'Auth-Type' && /reject/i.test(c.value));
         const diagnosis = diagnose({
             device,
@@ -97,9 +100,9 @@ router.get('/device/:mac', verifyToken, isAdmin, async (req, res) => {
             unifiClient,
             unifiEnabled: controllers.some(c => c.updatedAt),
             sessionAp,
+            acctMissing: gaps.some(g => g.id === ap.id),
         });
 
-        const ap = unifiClient?.ap || sessionAp;
         res.json({
             mac,
             diagnosis,

@@ -6,7 +6,8 @@
  */
 
 // ponytail: fixed thresholds, same values as the AP page WARN constants; move to settings if operators tune them
-const LIMITS = { retriesPct: 15, cpuPct: 80, memPct: 90, rebootSec: 3600, rejectWindowMs: 24 * 3600 * 1000, staleSessionMs: 24 * 3600 * 1000 };
+const LIMITS = { retriesPct: 15, cpuPct: 80, memPct: 90, rebootSec: 3600, rejectWindowMs: 24 * 3600 * 1000, staleSessionMs: 24 * 3600 * 1000, acctWindowHours: 6 };
+const { normalizeMac, macPlus } = require('./unifi');
 
 const hhmm = (t) => new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' });
 // 5 -> "5분", 90 -> "1시간", 145314 -> "100일"
@@ -48,6 +49,7 @@ const diagnoseAp = (ap, now) => {
  * @param d.unifiClient  UniFi wireless client or null ({ ap, connectedAt })
  * @param d.unifiEnabled UniFi integration configured and answered at least once
  * @param d.sessionAp    UniFi AP matched from the RADIUS session NAS IP, or null
+ * @param d.acctMissing  true when that AP is in findAcctGaps (no radacct rows lately)
  */
 const diagnose = (d, now = Date.now()) => {
     const out = [];
@@ -90,6 +92,9 @@ const diagnose = (d, now = Date.now()) => {
 
     const ap = d.unifiClient?.ap || d.sessionAp;
     out.push(...diagnoseAp(ap, now));
+    if (ap && d.acctMissing) {
+        out.push({ level: 'info', text: `AP ${ap.name}는 최근 ${LIMITS.acctWindowHours}시간 RADIUS 세션 기록(accounting)이 들어오지 않습니다. 세션이 비어 보여도 인증은 정상일 수 있습니다 (운영 가이드 'accounting 누락').` });
+    }
 
     if (!d.unifiEnabled) out.push({ level: 'info', text: 'UniFi 연동이 꺼져 있거나 연결되지 않아 AP 상태는 확인하지 못했습니다.' });
 
@@ -100,4 +105,22 @@ const diagnose = (d, now = Date.now()) => {
     return out.sort((a, b) => rank[a.level] - rank[b.level]);
 };
 
-module.exports = { diagnose, LIMITS };
+/**
+ * APs that had clients in the window but no radacct row was written for them (accounting lost).
+ * Typical cause: the controller's RADIUS profile uses a different secret for accounting than for auth.
+ * @param busy  ap_metrics_history rows { ap_id, clients } ONLINE with clients > 0 in the window
+ * @param acct  radacct rows { nasipaddress, bssid } touched in the window (bssid = calledstationid MAC part)
+ * @param aps   current UniFi APs (for IP and MAC); an AP UniFi no longer lists is skipped, not guessed
+ * ponytail: clients on a non-RADIUS SSID also count, so an AP serving only such an SSID is a false positive.
+ */
+const findAcctGaps = (busy, acct, aps) => {
+    const ips = new Set(acct.map(r => r.nasipaddress));
+    const macs = new Set(acct.map(r => normalizeMac(r.bssid)).filter(Boolean));
+    const byId = new Map(aps.map(ap => [ap.id, ap]));
+    return busy
+        .map(b => ({ b, ap: byId.get(b.ap_id) }))
+        .filter(({ ap }) => ap && !ips.has(ap.ip) && !(ap.mac && (macs.has(ap.mac) || macs.has(macPlus(ap.mac, 2)))))
+        .map(({ b, ap }) => ({ id: ap.id, name: ap.name, controller: ap.controllerLabel, ip: ap.ip, clients: Number(b.clients) }));
+};
+
+module.exports = { diagnose, findAcctGaps, LIMITS };

@@ -9,6 +9,7 @@
  */
 const db = require('../db');
 const unifi = require('./unifi');
+const { findAcctGaps, LIMITS } = require('./diagnose');
 
 const BUCKET_MS = 5 * 60 * 1000;
 const RETENTION_DAYS = 30;
@@ -99,4 +100,22 @@ const query = async (apId, range) => {
     return { range: RANGES[range] ? range : '24h', stepSec: r.stepSec, points: rows };
 };
 
-module.exports = { start, recordOnce, query, rowsFor, bucketOf, RANGES };
+// APs with clients but no accounting lately (see diagnose.findAcctGaps). Cached 5 minutes per worker.
+// ponytail: radacct.acctupdatetime has no index, so this scans radacct; add one if the table gets large.
+const ACCT_CACHE_MS = 5 * 60 * 1000;
+let acctCache = { at: 0, data: [] };
+const accountingGaps = async (now = Date.now()) => {
+    if (tableMissing || now - acctCache.at < ACCT_CACHE_MS) return acctCache.data;
+    const hours = LIMITS.acctWindowHours;
+    const [[busy], [acct], { aps }] = await Promise.all([
+        db.query(`SELECT ap_id, MAX(clients) AS clients FROM ap_metrics_history
+                  WHERE bucket >= NOW() - INTERVAL ? HOUR AND state = 'ONLINE' AND clients > 0 GROUP BY ap_id`, [hours]),
+        db.query(`SELECT DISTINCT nasipaddress, LEFT(calledstationid, 17) AS bssid FROM radacct
+                  WHERE acctupdatetime >= NOW() - INTERVAL ? HOUR`, [hours]),
+        unifi.getSnapshot(),
+    ]);
+    acctCache = { at: now, data: findAcctGaps(busy, acct, aps) };
+    return acctCache.data;
+};
+
+module.exports = { start, recordOnce, query, rowsFor, bucketOf, RANGES, accountingGaps };

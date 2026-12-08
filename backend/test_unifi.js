@@ -1,6 +1,8 @@
 // Self-check for services/unifi.js matching rules. Run: node test_unifi.js (no controller or DB needed)
 const assert = require('assert');
-const { displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, collectPages, buildMetrics } = require('./services/unifi');
+const https = require('https');
+const { EventEmitter } = require('events');
+const { displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, collectPages, buildMetrics, refreshAll } = require('./services/unifi');
 
 assert.strictEqual(normalizeMac('d0:21:f9:6a:d1:51'), 'D0-21-F9-6A-D1-51');
 assert.strictEqual(normalizeMac('bad'), null);
@@ -51,5 +53,117 @@ assert.strictEqual(buildMetrics(null, null), null);
     // no totalCount -> stop after the first page; empty page -> stop
     assert.deepStrictEqual(await collectPages(async () => ({ data: [1, 2] })), [1, 2]);
     assert.deepStrictEqual(await collectPages(async () => ({ data: [], totalCount: 9 })), []);
-    console.log('ok: unifi matching rules + pagination');
+
+    // radiusprofile failures must keep previous radiusMismatch (never wipe warning or fail AP fetch)
+    // and malformed JSON must never leak response body (e.g. x_secret) into logs.
+    const origGet = https.get;
+    const origError = console.error;
+    const logs = [];
+    let radiusResponder;
+    let infoResponder;
+    const respond = (spec) => (cb) => {
+        const req = new EventEmitter();
+        req.destroy = (e) => process.nextTick(() => req.emit('error', e));
+        process.nextTick(() => {
+            if (spec.err) return req.emit('error', spec.err);
+            const res = new EventEmitter();
+            res.statusCode = spec.status ?? 200;
+            res.setEncoding = () => {};
+            cb(res);
+            res.emit('data', typeof spec.body === 'string' ? spec.body : JSON.stringify(spec.body));
+            res.emit('end');
+        });
+        return req;
+    };
+
+    try {
+        process.env.UNIFI_UDM_URL = 'https://mock-udm.local';
+        process.env.UNIFI_UDM_API_KEY = 'dummy-key';
+        delete process.env.UNIFI_UDM_CA_CERT;
+        delete process.env.UNIFI_UDM_SITE;
+        delete process.env.UNIFI_OS_SERVER_URL;
+        delete process.env.UNIFI_OS_SERVER_API_KEY;
+
+        console.error = (...args) => logs.push(args.join(' '));
+        https.get = (url, _opts, cb) => {
+            const p = new URL(url).pathname;
+            if (p.endsWith('/v1/info')) return respond(infoResponder())(cb);
+            if (p.endsWith('/v1/sites')) return respond({ body: { data: [{ id: 's1', name: 'Default', internalReference: 'default' }], totalCount: 1 } })(cb);
+            if (p.endsWith('/rest/radiusprofile')) return respond(radiusResponder())(cb);
+            if (p.endsWith('/clients')) return respond({ body: { data: [], totalCount: 0 } })(cb);
+            if (p.endsWith('/devices')) return respond({ body: { data: [{ id: 'ap1', name: 'LR-01', model: 'U6', macAddress: 'D0:21:F9:6A:00:01', ipAddress: '10.0.0.1', state: 'ONLINE', features: ['accessPoint'] }], totalCount: 1 } })(cb);
+            if (p.endsWith('/statistics/latest')) return respond({ body: { uptimeSec: 3600, interfaces: { radios: [] } } })(cb);
+            if (p.endsWith('/devices/ap1')) return respond({ body: { interfaces: { radios: [] } } })(cb);
+            return respond({ status: 404, body: '' })(cb);
+        };
+
+        infoResponder = () => ({ body: { applicationVersion: '9.0.0' } });
+
+        // 1) Initial fetch detects mismatch
+        radiusResponder = () => ({ body: { data: [{ name: 'wifiradius', accounting_enabled: true, auth_servers: [{ ip: '1.1.1.1', x_secret: 'A' }], acct_servers: [{ ip: '1.1.1.1', x_secret: 'B' }] }] } });
+        let snap = await refreshAll();
+        assert.strictEqual(snap.controllers[0].ok, true);
+        assert.strictEqual(snap.aps.length, 1);
+        assert.deepStrictEqual(snap.radiusMismatch, [{ controller: 'UDM Pro', profile: 'wifiradius' }]);
+
+        // 2) HTTP 500 on radiusprofile -> AP fetch still succeeds, previous mismatch is preserved, only status logged
+        logs.length = 0;
+        radiusResponder = () => ({ status: 500, body: 'x_secret=SHOULD_NOT_LOG' });
+        snap = await refreshAll();
+        assert.strictEqual(snap.controllers[0].ok, true);
+        assert.strictEqual(snap.aps.length, 1);
+        assert.deepStrictEqual(snap.radiusMismatch, [{ controller: 'UDM Pro', profile: 'wifiradius' }]);
+        assert.strictEqual(logs.length, 1);
+        assert.match(logs[0], /radiusprofile: 500$/);
+        assert.doesNotMatch(logs[0], /SHOULD_NOT_LOG/);
+
+        // 3) Malformed JSON on radiusprofile with secret fragment -> mismatch preserved, body never logged
+        logs.length = 0;
+        const secretToken = 'SEC98765';
+        radiusResponder = () => ({ status: 200, body: `${secretToken}_x_secret` });
+        snap = await refreshAll();
+        assert.strictEqual(snap.controllers[0].ok, true);
+        assert.strictEqual(snap.aps.length, 1);
+        assert.deepStrictEqual(snap.radiusMismatch, [{ controller: 'UDM Pro', profile: 'wifiradius' }]);
+        assert.strictEqual(logs.length, 1);
+        assert.match(logs[0], /radiusprofile: parse error$/);
+        assert.doesNotMatch(logs[0], new RegExp(secretToken));
+        assert.doesNotMatch(logs[0], /x_secret/);
+
+        // 4) Network error on radiusprofile -> mismatch preserved, code logged
+        logs.length = 0;
+        radiusResponder = () => ({ err: Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }) });
+        snap = await refreshAll();
+        assert.strictEqual(snap.controllers[0].ok, true);
+        assert.deepStrictEqual(snap.radiusMismatch, [{ controller: 'UDM Pro', profile: 'wifiradius' }]);
+        assert.match(logs[0], /radiusprofile: ECONNRESET$/);
+
+        // 5) Unexpected payload without data array -> mismatch preserved, safe log only
+        logs.length = 0;
+        radiusResponder = () => ({ status: 200, body: { meta: { rc: 'error' } } });
+        snap = await refreshAll();
+        assert.strictEqual(snap.controllers[0].ok, true);
+        assert.deepStrictEqual(snap.radiusMismatch, [{ controller: 'UDM Pro', profile: 'wifiradius' }]);
+        assert.match(logs[0], /radiusprofile: parse error$/);
+
+        // 6) Fixed secrets on radiusprofile -> mismatch clears
+        logs.length = 0;
+        radiusResponder = () => ({ body: { data: [{ name: 'wifiradius', accounting_enabled: true, auth_servers: [{ ip: '1.1.1.1', x_secret: 'A' }], acct_servers: [{ ip: '1.1.1.1', x_secret: 'A' }] }] } });
+        snap = await refreshAll();
+        assert.deepStrictEqual(snap.radiusMismatch, []);
+        assert.strictEqual(logs.length, 0);
+
+        // 7) Malformed JSON on general get() path (/v1/info) -> parse error never leaks body snippet
+        logs.length = 0;
+        infoResponder = () => ({ status: 200, body: `${secretToken}_x_secret` });
+        await refreshAll();
+        assert.strictEqual(logs.length, 1);
+        assert.doesNotMatch(logs[0], new RegExp(secretToken));
+        assert.doesNotMatch(logs[0], /x_secret/);
+    } finally {
+        https.get = origGet;
+        console.error = origError;
+    }
+
+    console.log('ok: unifi matching rules + pagination + radiusprofile error handling');
 })().catch(e => { console.error(e); process.exit(1); });
