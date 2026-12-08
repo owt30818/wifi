@@ -222,6 +222,49 @@ sudo systemctl start freeradius
 mysql -u radius -p -e "SELECT 1;"
 ```
 
+### RADIUS 세션 기록(accounting) 누락
+
+인증(Access-Request)은 되는데 세션 기록(Accounting-Request)이 버려져 `radacct` 가 비는 장애입니다.
+접속은 정상이라 사용자는 모르고, 포털의 접속자 현황·AP별 접속자·트러블슈팅의 RADIUS 세션만 비어 보입니다.
+
+**증상**
+- 대시보드에 "RADIUS 프로필 … 인증 secret과 accounting secret이 다릅니다" 또는 "세션 기록 누락 의심 AP N대" 경고
+  (UniFi 상 ONLINE 이고 최근 6시간 접속자가 있는데 `radacct` 에 그 AP 의 NAS IP·BSSID 기록이 없음)
+- 트러블슈팅 결과에 "최근 6시간 RADIUS 세션 기록(accounting)이 들어오지 않습니다"
+- 접속자 현황에 특정 컨트롤러의 AP 가 아예 나오지 않음
+
+**확인**
+```bash
+# 1. FreeRADIUS 가 accounting 패킷을 버리는지 (client 이름·IP 대역으로 어느 컨트롤러인지 확인)
+sudo grep "invalid Request Authenticator" /var/log/freeradius/radius.log | tail -5
+sudo grep -c "invalid Request Authenticator" /var/log/freeradius/radius.log
+
+# 2. AP(NAS IP)별 마지막 accounting 기록. 멈춘 AP 는 마지막 시각이 오래 전
+mysql -u radius -p radius -e "
+SELECT nasipaddress, LEFT(calledstationid, 17) AS bssid, MAX(acctupdatetime) AS last_update, COUNT(*) AS n
+FROM radacct WHERE acctstarttime > NOW() - INTERVAL 30 DAY
+GROUP BY 1, 2 ORDER BY last_update;"
+
+# 3. 같은 기간 해당 AP 의 인증은 정상인지 (Access-Accept 가 계속 쌓이면 accounting 만의 문제)
+mysql -u radius -p radius -e "SELECT reply, COUNT(*), MAX(authdate) FROM radpostauth WHERE authdate > NOW() - INTERVAL 1 HOUR GROUP BY reply;"
+```
+
+포털은 UniFi classic API(`/proxy/network/api/s/<site>/rest/radiusprofile`, 읽기 전용)로 프로필의
+인증 서버와 같은 IP 의 accounting 서버 secret 이 다른지만 비교하며, secret 값은 저장·응답·로그에 남기지 않습니다.
+
+**해결**
+- UDM: Settings > Profiles > RADIUS > `wifiradius` 에서 Accounting 서버의 Shared Secret 을
+  Authentication 서버 secret 과 같게 저장 (FreeRADIUS `clients.conf` 의 해당 client secret 과 같아야 함)
+- 저장 후 몇 분 안에 `radacct` 에 해당 AP 의 새 행이 생기고, 로그의 `invalid Request Authenticator` 가 멈추는지 확인
+- FreeRADIUS·포털 재시작은 필요 없습니다. 대시보드 경고는 최대 5분(누락 AP) / 1분(프로필) 뒤 사라집니다.
+
+**장애 기록**
+
+| 날짜 | 내용 |
+|------|------|
+| 2026-12-02 13:11 ~ | UDM `wifiradius` 프로필(SSID YS-Auth-WIFI-2025)의 accounting secret 이 인증 secret 과 달라 UDM AP 전체의 Accounting-Request 가 하루 3~5만 건 버려짐. `radacct` 에는 UniFi OS Server 의 LR-02·LR-03·LR-27 만 기록. 2026-12-08 발견, 설정 수정은 별도 결정 대기 |
+| 2026-08-29 ~ | **미해결:** U6 LR-01 (UniFi OS Server) 은 `radacct` 기록이 없고 FreeRADIUS 로그에도 패킷 자체가 없음. 같은 컨트롤러의 LR-02·03·27 은 정상이고 그 프로필(WIFI-RADIUS)의 secret 도 일치. AP → RADIUS 서버(1813/udp) 경로나 AP 쪽 설정 추정, 원인 미확인 |
+
 ### 데이터베이스 연결 오류
 
 ```bash

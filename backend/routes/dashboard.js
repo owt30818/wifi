@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 const unifi = require('../services/unifi');
+const apHistory = require('../services/apHistory');
 
 const RECENT_REBOOT_SEC = 60 * 60; // ponytail: fixed 1h window; make it a setting if operators want another
 const { verifyToken, isAdmin } = require('../middleware/auth');
@@ -83,7 +84,7 @@ router.get('/stats', verifyToken, isAdmin, async (req, res) => {
  */
 router.get('/unifi', verifyToken, isAdmin, async (req, res) => {
     try {
-        const { enabled, controllers, aps } = await unifi.getSnapshot();
+        const { enabled, controllers, aps, radiusMismatch } = await unifi.getSnapshot();
         const brief = ({ controller, controllerLabel, id, name, model, ip, state, metrics }) =>
             ({ key: `${controller}-${id}`, controller: controllerLabel, name, model, ip, state, uptimeSec: metrics?.uptimeSec ?? null });
         const notOnline = aps.filter(ap => ap.state !== 'ONLINE').map(brief);
@@ -91,7 +92,10 @@ router.get('/unifi', verifyToken, isAdmin, async (req, res) => {
         const recentReboots = aps
             .filter(ap => ap.state === 'ONLINE' && ap.metrics?.uptimeSec != null && ap.metrics.uptimeSec < RECENT_REBOOT_SEC)
             .map(brief);
-        res.json({ enabled, controllers, ap_total: aps.length, not_online: notOnline, recent_reboots: recentReboots });
+        // RADIUS accounting lost: profile secret mismatch (cause) and APs with clients but no radacct (effect).
+        const acctMissing = enabled ? await apHistory.accountingGaps().catch(err => { console.error('[AcctCheck]', err.message); return []; }) : [];
+        res.json({ enabled, controllers, ap_total: aps.length, not_online: notOnline, recent_reboots: recentReboots,
+            radius_mismatch: radiusMismatch, acct_missing: acctMissing });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'UniFi status error' });

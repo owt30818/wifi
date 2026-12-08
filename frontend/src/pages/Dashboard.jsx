@@ -53,6 +53,19 @@ const Dashboard = () => {
                 </div>
             ))}
 
+            {(unifi.radius_mismatch || []).map(p => (
+                <div key={`${p.controller}-${p.profile}`} className="alert-box alert-warning dashboard-alert">
+                    <b>{p.controller} RADIUS 프로필 {p.profile}</b>: 인증 secret과 accounting secret이 다릅니다. 이 프로필을 쓰는 AP의 세션 기록이 버려집니다.
+                </div>
+            ))}
+
+            {(unifi.acct_missing || []).length > 0 && (
+                <div className="alert-box alert-warning dashboard-alert">
+                    <b>세션 기록 누락 의심 AP {unifi.acct_missing.length}대</b>: {unifi.acct_missing.map(a => a.name).join(', ')}.
+                    {' '}최근 6시간 접속자가 있었지만 RADIUS 세션 기록(radacct)이 없습니다. 운영 가이드의 &apos;accounting 누락&apos;을 확인하세요.
+                </div>
+            )}
+
             {apIssues.length > 0 && (
                 <section className="glass-panel dashboard-alert alert-panel">
                     <header className="panel-header">

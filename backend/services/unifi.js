@@ -98,6 +98,16 @@ const buildMetrics = (stats, detail) => {
     };
 };
 
+// RADIUS profiles whose accounting server secret differs from the auth server secret on the same IP.
+// FreeRADIUS then drops every Accounting-Request ("invalid Request Authenticator") while auth keeps working,
+// so radacct silently stops. Only profile names leave here: secrets are never kept, returned or logged.
+const acctSecretMismatches = (profiles) => (profiles || [])
+    .filter(p => p.accounting_enabled !== false && (p.acct_servers || []).some(a => {
+        const auth = (p.auth_servers || []).find(s => s.ip === a.ip);
+        return auth && auth.x_secret !== a.x_secret;
+    }))
+    .map(p => p.name);
+
 const describeError = (err) => {
     if (err.status === 401 || err.status === 403) return 'API 키 오류';
     if (err.code === 'ETIMEDOUT' || err.code === 'ECONNREFUSED' || err.code === 'EHOSTUNREACH' || err.code === 'ENOTFOUND') return '연결 불가';
@@ -126,8 +136,9 @@ const makeClient = ({ key, label, prefix }) => {
     }
     const agent = new https.Agent(agentOptions);
 
-    const get = (path) => new Promise((resolve, reject) => {
-        const req = https.get(`${baseUrl}/proxy/network/integration${path}`, {
+    // root: the official Integration API by default; '/proxy/network' for the classic API (same key, read-only GET).
+    const get = (path, root = '/proxy/network/integration') => new Promise((resolve, reject) => {
+        const req = https.get(`${baseUrl}${root}${path}`, {
             agent,
             headers: { 'X-API-Key': apiKey, Accept: 'application/json' },
             timeout: timeoutMs(),
@@ -160,8 +171,15 @@ const makeClient = ({ key, label, prefix }) => {
         const sites = (await getAll('/v1/sites')).filter(s => !wantedSite || s.name === wantedSite || s.internalReference === wantedSite);
         const aps = [];
         const clients = [];
+        const radiusMismatch = [];
         const fetches = [];
         for (const site of sites) {
+            // The official API has no RADIUS profiles; the classic one does. Failure only loses this check.
+            if (site.internalReference) {
+                fetches.push(get(`/api/s/${encodeURIComponent(site.internalReference)}/rest/radiusprofile`, '/proxy/network')
+                    .then(r => radiusMismatch.push(...acctSecretMismatches(r.data)))
+                    .catch(err => console.error(`[UniFi] ${label} radiusprofile: ${err.message}`)));
+            }
             // Wireless clients and the AP they are attached to (uplinkDeviceId). No SSID/RSSI in the official API.
             fetches.push(getAll(`/v1/sites/${site.id}/clients?filter=${encodeURIComponent("type.eq('WIRELESS')")}`)
                 .then(list => {
@@ -199,7 +217,7 @@ const makeClient = ({ key, label, prefix }) => {
         const perAp = new Map();
         for (const c of clients) perAp.set(c.apId, (perAp.get(c.apId) || 0) + 1);
         for (const ap of aps) ap.clientCount = perAp.get(ap.id) || 0;
-        return { version: info.applicationVersion, aps, clients };
+        return { version: info.applicationVersion, aps, clients, radiusMismatch };
     };
 
     return { key, label, fetchAps };
@@ -240,7 +258,7 @@ const refresh = (client) => {
     state.set(client.key, s);
     if (s.inflight) return s.inflight;
     s.inflight = withDeadline(client.fetchAps(), timeoutMs() * 2)
-        .then(({ version, aps, clients }) => Object.assign(s, { aps, clients, version, updatedAt: new Date(), error: null }))
+        .then(({ version, aps, clients, radiusMismatch }) => Object.assign(s, { aps, clients, radiusMismatch, version, updatedAt: new Date(), error: null }))
         .catch(err => {
             s.error = describeError(err);
             s.errorAt = new Date();
@@ -286,7 +304,8 @@ const getSnapshot = async () => {
         const apById = new Map((st.aps || []).map(ap => [ap.id, ap]));
         for (const cl of st.clients || []) if (!clientsByMac.has(cl.mac)) clientsByMac.set(cl.mac, { ...cl, ap: apById.get(cl.apId) || null });
     }
-    return { enabled: list.length > 0, controllers, aps, ipIndex: buildIpIndex(aps), clientsByMac };
+    const radiusMismatch = list.flatMap(c => ((state.get(c.key) || {}).radiusMismatch || []).map(profile => ({ controller: c.label, profile })));
+    return { enabled: list.length > 0, controllers, aps, ipIndex: buildIpIndex(aps), clientsByMac, radiusMismatch };
 };
 
 // Force a fresh fetch from every controller (used by the 5-minute history recorder).
@@ -297,4 +316,4 @@ const refreshAll = async () => {
 
 const isConfigured = () => getClients().length > 0;
 
-module.exports = { getSnapshot, refreshAll, isConfigured, displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, collectPages, buildMetrics };
+module.exports = { getSnapshot, refreshAll, isConfigured, displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, collectPages, buildMetrics, acctSecretMismatches };
