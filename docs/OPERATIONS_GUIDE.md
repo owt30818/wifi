@@ -235,7 +235,7 @@ mysql -u radius -p -e "SELECT 1;"
     이미 떠나거나 다른 AP 로 이동한 기기의 열린 세션(Acct-Stop 유실, 몇 달 된 것도 있음)은 치지 않습니다.
   - 그래서 accounting 이 막 끊긴 직후에는, 그 전부터 붙어 있던 기기가 떠나거나 다른 AP 로 이동할 때까지 그 AP 경고가 늦게 뜰 수 있습니다.
   - 컨트롤러 갱신에 실패했거나 UniFi 접속 기기 목록을 읽지 못할 때는 해당 컨트롤러의 AP 를 누락 판정에서 제외하며, 어느 컨트롤러가 제외되었는지 대시보드에 표시됩니다.
-  - 지금 RADIUS 등록 기기(`radcheck`)가 접속 중인 AP 만 판정 대상이며, RADIUS 를 쓰지 않는 SSID 의 기기는 무시됩니다.
+  - 지금 accounting 기록(`radacct`)이 있는 SSID 에 접속 중인 기기가 있는 AP 만 판정 대상이며, 비-RADIUS SSID 나 RADIUS MAC 인증만 켜고 accounting 이 없는 SSID(`pop`) 기기는 무시됩니다.
 - 트러블슈팅 결과에 "최근 6시간 접속자가 있었지만 RADIUS 세션 기록(accounting)이 없습니다"
 - 접속자 현황에 특정 컨트롤러의 AP 가 아예 나오지 않음
 

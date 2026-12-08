@@ -39,14 +39,13 @@ const C = uap('C', '10.0.0.3', 'D0-21-F9-6A-00-21');
 const snapshot = {
     enabled: true, aps: [A, C], controllers: [{ key: 'udm', ok: true, clientsOk: true, updatedAt: new Date() }], ipIndex: new Map(),
     radiusMismatch: [{ controller: 'UDM Pro', profile: 'wifiradius' }],
-    clientsByMac: new Map([['AA-AA-AA-AA-AA-0C', { ap: C }], ['AA-AA-AA-AA-AA-0A', { ap: A }]]),
+    clientsByMac: new Map([['AA-AA-AA-AA-AA-0C', { ap: C, ssid: 'YS-Auth-WIFI-2025' }], ['AA-AA-AA-AA-AA-0A', { ap: A, ssid: 'YS-Auth-WIFI-2025' }]]),
 };
 unifi.getSnapshot = async () => snapshot;
 let acctSql = [];
-const radcheckMacs = new Set(['AA-AA-AA-AA-AA-0A', 'AA-AA-AA-AA-AA-0C']);
 const okQuery = async (sql, params) => {
     if (/ap_metrics_history/.test(sql)) return [[{ ap_id: 'A', clients: 2 }, { ap_id: 'C', clients: '4' }]];
-    if (/radcheck/.test(sql)) return [params[0].filter(m => radcheckMacs.has(m)).map(username => ({ username }))];
+    if (/SUBSTRING_INDEX/.test(sql)) return [[{ ssid: 'YS-Auth-WIFI-2025' }]];
     acctSql.push({ sql, params });
     // A: only a days-old open session, device still connected to A (interim off) -> counts.
     // C: only open sessions of a gone device and a device now roamed to A (lost Acct-Stop) -> neither counts.
@@ -98,16 +97,16 @@ const accountingText = /세션 기록\(accounting\)이 없습니다/;
         const c2Ap = { ...uap('C2', '10.0.2.1', 'D0-21-F9-6A-02-01'), controller: 'os-server', controllerLabel: 'UniFi OS Server' };
         const twoCtrl = {
             enabled: true, aps: [c1Ap, c2Ap], ipIndex: new Map(), radiusMismatch: [],
-            clientsByMac: new Map([['AA-AA-AA-AA-01-01', { ap: c1Ap }], ['AA-AA-AA-AA-02-01', { ap: c2Ap }]]),
+            clientsByMac: new Map([['AA-AA-AA-AA-01-01', { ap: c1Ap, ssid: 'YS-Auth-WIFI-2025' }], ['AA-AA-AA-AA-02-01', { ap: c2Ap, ssid: 'YS-Auth-WIFI-2025' }]]),
             controllers: [
                 { key: 'udm', ok: false, clientsOk: true, updatedAt: new Date() },
                 { key: 'os-server', ok: true, clientsOk: true, updatedAt: new Date() },
             ],
         };
         unifi.getSnapshot = async () => twoCtrl;
-        fakeDb.query = async (sql, params) => {
+        fakeDb.query = async (sql) => {
             if (/ap_metrics_history/.test(sql)) return [[{ ap_id: 'C1', clients: 3 }, { ap_id: 'C2', clients: 5 }]];
-            if (/radcheck/.test(sql)) return [params[0].map(username => ({ username }))];
+            if (/SUBSTRING_INDEX/.test(sql)) return [[{ ssid: 'YS-Auth-WIFI-2025' }]];
             return [[]];
         };
         // Controller 1 ok: false, clientsOk: true -> skipped; Controller 2 normal -> flagged
@@ -128,45 +127,36 @@ const accountingText = /세션 기록\(accounting\)이 없습니다/;
         fakeDb.query = okQuery;
         assert.deepStrictEqual((await accountingGaps(Date.now() + 40 * 60 * 1000)).map(g => g.name), ['LR-C']);
 
-        // Non-RADIUS clients only: busy AP with no radacct is ignored until a radcheck-registered device is connected
-        const pskAp = uap('P1', '10.0.3.1', 'D0-21-F9-6A-03-01');
-        const pskSnap = {
-            enabled: true, aps: [pskAp], ipIndex: new Map(), radiusMismatch: [],
+        // SSID-based filtering: busy AP with no radacct is checked only when a client is on an accounting SSID (or ssid is null)
+        const ssidAp = uap('S1', '10.0.3.1', 'D0-21-F9-6A-03-01');
+        const ssidSnap = {
+            enabled: true, aps: [ssidAp], ipIndex: new Map(), radiusMismatch: [],
             controllers: [{ key: 'udm', ok: true, clientsOk: true, updatedAt: new Date() }],
-            clientsByMac: new Map([['DE-AD-BE-EF-00-01', { ap: pskAp }]]),
+            clientsByMac: new Map([['DE-AD-BE-EF-00-01', { ap: ssidAp, ssid: 'jinhak_g' }]]),
         };
-        const registered = new Set();
-        const radcheckCalls = [];
-        unifi.getSnapshot = async () => pskSnap;
+        const ssidSql = [];
+        unifi.getSnapshot = async () => ssidSnap;
         fakeDb.query = async (sql, params) => {
-            if (/ap_metrics_history/.test(sql)) return [[{ ap_id: 'P1', clients: 1 }]];
-            if (/radcheck/.test(sql)) {
-                radcheckCalls.push({ sql, params });
-                return [params[0].filter(m => registered.has(m)).map(username => ({ username }))];
+            if (/ap_metrics_history/.test(sql)) return [[{ ap_id: 'S1', clients: 1 }]];
+            if (/SUBSTRING_INDEX/.test(sql)) {
+                ssidSql.push({ sql, params });
+                return [[{ ssid: 'YS-Auth-WIFI-2025' }]];
             }
             return [[]];
         };
-        // Only connected client is not in radcheck -> not flagged
+        // Only client is on an SSID not in radacct (e.g. jinhak_g or pop) -> not flagged
         assert.deepStrictEqual(await accountingGaps(Date.now() + 46 * 60 * 1000), []);
-        // Same AP with a connected client in radcheck -> flagged
-        registered.add('AA-AA-AA-AA-03-01');
-        pskSnap.clientsByMac.set('AA-AA-AA-AA-03-01', { ap: pskAp });
-        assert.deepStrictEqual((await accountingGaps(Date.now() + 52 * 60 * 1000)).map(g => g.name), ['LR-P1']);
-        assert.strictEqual(radcheckCalls.length, 2);
-        assert.match(radcheckCalls[0].sql, /FROM radcheck WHERE username IN \(\?\)/);
-
-        // Clients only on a !ok controller (no MACs from passing controllers) -> radcheck query skipped, []
-        pskSnap.controllers[0] = { key: 'udm', ok: false, clientsOk: true, updatedAt: new Date() };
-        assert.deepStrictEqual(await accountingGaps(Date.now() + 58 * 60 * 1000), []);
-        assert.strictEqual(radcheckCalls.length, 2);
-        pskSnap.controllers[0] = { key: 'udm', ok: true, clientsOk: true, updatedAt: new Date() };
-
-        // radcheck query error -> propagates to caller, check stays on
-        fakeDb.query = async (sql) => {
-            if (/radcheck/.test(sql)) throw noTable('radcheck');
-            return /ap_metrics_history/.test(sql) ? [[{ ap_id: 'P1', clients: 1 }]] : [[]];
-        };
-        await assert.rejects(accountingGaps(Date.now() + 64 * 60 * 1000), /radcheck/);
+        assert.match(ssidSql[0].sql.replace(/\s+/g, ' '), /SELECT DISTINCT SUBSTRING_INDEX\(calledstationid, ':', -1\) AS ssid FROM radacct WHERE acctstarttime >= NOW\(\) - INTERVAL \? DAY/);
+        assert.deepStrictEqual(ssidSql[0].params, [30]);
+        // Same AP with a client on 'YS-Auth-WIFI-2025' (in radacct) -> flagged
+        ssidSnap.clientsByMac = new Map([['AA-AA-AA-AA-03-01', { ap: ssidAp, ssid: 'YS-Auth-WIFI-2025' }]]);
+        assert.deepStrictEqual((await accountingGaps(Date.now() + 52 * 60 * 1000)).map(g => g.name), ['LR-S1']);
+        // Same AP with a client whose ssid is null (e.g. stat/sta failed) -> flagged
+        ssidSnap.clientsByMac = new Map([['AA-AA-AA-AA-03-02', { ap: ssidAp, ssid: null }]]);
+        assert.deepStrictEqual((await accountingGaps(Date.now() + 58 * 60 * 1000)).map(g => g.name), ['LR-S1']);
+        // Same AP with no connected clients -> drops off right away
+        ssidSnap.clientsByMac = new Map();
+        assert.deepStrictEqual(await accountingGaps(Date.now() + 64 * 60 * 1000), []);
         unifi.getSnapshot = async () => snapshot;
         fakeDb.query = okQuery;
 
@@ -175,7 +165,7 @@ const accountingText = /세션 기록\(accounting\)이 없습니다/;
         fakeDb.query = async () => { queries++; throw noTable('ap_metrics_history'); };
         assert.deepStrictEqual(await accountingGaps(Date.now() + 70 * 60 * 1000), []);
         assert.deepStrictEqual(await accountingGaps(Date.now() + 2 * 60 * 60 * 1000), []);
-        assert.strictEqual(queries, 2); // both parallel queries of the first call, none after
+        assert.strictEqual(queries, 3); // all three parallel queries of the first call, none after
     } finally {
         console.error = origError;
     }

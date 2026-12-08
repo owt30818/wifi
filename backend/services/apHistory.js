@@ -104,38 +104,42 @@ const query = async (apId, range) => {
 // One range on the acctstoptime index: sessions stopped in the window plus every open one (stale ones included;
 // findAcctGaps keeps an old open session only while UniFi still sees that device on the same AP).
 // Controllers whose refresh failed (!ok) or client list is unknown (!clientsOk) are skipped so stale clients aren't misjudged.
-// Only APs with a RADIUS-registered device (in radcheck) connected right now are checked, ignoring non-RADIUS-only APs.
-// ponytail: an AP is flagged only while a RADIUS device is on it; once all RADIUS devices leave it drops off right away instead of after 6h.
+// Only APs with a currently connected client on an SSID seen in radacct (or with unknown ssid, so a stat/sta failure
+// does not hide real gaps) are checked; non-accounting SSIDs (e.g. PSK, or MAC-auth-only SSIDs like pop) are ignored.
+// ponytail: an AP whose accounting-SSID clients have all left drops off right away instead of after 6h.
+// ponytail: an SSID that never produced accounting in 30 days is ignored, so a brand-new RADIUS SSID is not checked until its first accounting row.
 const ACCT_CACHE_MS = 5 * 60 * 1000;
+const ACCT_SSID_DAYS = 30;
 let acctCache = { at: 0, data: [] };
 const accountingGaps = async (now = Date.now()) => {
     if (tableMissing) return [];
     if (now - acctCache.at < ACCT_CACHE_MS) return acctCache.data;
     const hours = LIMITS.acctWindowHours;
     try {
-        const [[busy], [acct], { aps, controllers, clientsByMac }] = await Promise.all([
+        const [[busy], [acct], [ssidRows], { aps, controllers, clientsByMac }] = await Promise.all([
             db.query(`SELECT ap_id, MAX(clients) AS clients FROM ap_metrics_history
                       WHERE bucket >= NOW() - INTERVAL ? HOUR AND state = 'ONLINE' AND clients > 0 GROUP BY ap_id`, [hours]),
             db.query(`SELECT nasipaddress, LEFT(calledstationid, 17) AS bssid, callingstationid AS mac,
                              (acctstoptime IS NOT NULL OR acctstarttime >= NOW() - INTERVAL ? HOUR) AS recent
                       FROM radacct WHERE acctstoptime IS NULL OR acctstoptime >= NOW() - INTERVAL ? HOUR`, [hours, hours]),
+            db.query(`SELECT DISTINCT SUBSTRING_INDEX(calledstationid, ':', -1) AS ssid
+                      FROM radacct WHERE acctstarttime >= NOW() - INTERVAL ? DAY`, [ACCT_SSID_DAYS]),
             unifi.getSnapshot(),
         ]);
         const withClients = new Set(controllers.filter(c => c.ok && c.clientsOk).map(c => c.key));
-        const activeClients = [...clientsByMac].filter(([, c]) => c.ap && withClients.has(c.ap.controller));
-        const macs = activeClients.map(([mac]) => mac);
-        const radiusAps = new Set();
-        if (macs.length) {
-            const [rows] = await db.query('SELECT DISTINCT username FROM radcheck WHERE username IN (?)', [macs]);
-            const radiusMacs = new Set(rows.map(r => unifi.normalizeMac(r.username)).filter(Boolean));
-            for (const [mac, c] of activeClients) if (radiusMacs.has(mac)) radiusAps.add(c.ap.id);
+        const acctSsids = new Set(ssidRows.map(r => r.ssid).filter(Boolean));
+        const candidateApIds = new Set();
+        for (const c of clientsByMac.values()) {
+            if (c.ap && withClients.has(c.ap.controller) && (c.ssid == null || acctSsids.has(c.ssid))) {
+                candidateApIds.add(c.ap.id);
+            }
         }
         const connected = new Map([...clientsByMac].map(([mac, c]) => [mac, c.ap]));
-        const candidateAps = aps.filter(ap => withClients.has(ap.controller) && radiusAps.has(ap.id));
+        const candidateAps = aps.filter(ap => withClients.has(ap.controller) && candidateApIds.has(ap.id));
         acctCache = { at: now, data: findAcctGaps(busy, acct, candidateAps, connected) };
         return acctCache.data;
     } catch (err) {
-        // Only the history table missing turns the check (and recordOnce) off; radacct/radcheck problems are the caller's.
+        // Only the history table missing turns the check (and recordOnce) off; a radacct problem is the caller's.
         if (err.code !== 'ER_NO_SUCH_TABLE' || !/ap_metrics_history/.test(err.sqlMessage || err.message)) throw err;
         tableMissing = true;
         console.error('[APHistory] table ap_metrics_history missing; run: node migrate_ap_metrics_history.js');
