@@ -46,10 +46,11 @@ let acctSql = [];
 const okQuery = async (sql, params) => {
     if (/ap_metrics_history/.test(sql)) return [[{ ap_id: 'A', clients: 2 }, { ap_id: 'C', clients: '4' }]];
     acctSql.push({ sql, params });
-    // A: only a days-old open session, device still connected (interim off) -> counts.
-    // C: only an open session of a device UniFi no longer sees (lost Acct-Stop) -> does not count.
+    // A: only a days-old open session, device still connected to A (interim off) -> counts.
+    // C: only open sessions of a gone device and a device now roamed to A (lost Acct-Stop) -> neither counts.
     return [[{ nasipaddress: '10.0.0.1', bssid: null, mac: 'aa:aa:aa:aa:aa:0a', recent: 0 },
-             { nasipaddress: '10.0.0.3', bssid: null, mac: 'BB-BB-BB-BB-BB-01', recent: 0 }]];
+             { nasipaddress: '10.0.0.3', bssid: null, mac: 'BB-BB-BB-BB-BB-01', recent: 0 },
+             { nasipaddress: '10.0.0.3', bssid: null, mac: 'AA-AA-AA-AA-AA-0A', recent: 0 }]];
 };
 const dashboard = require('./routes/dashboard');
 const troubleshoot = require('./routes/troubleshoot');

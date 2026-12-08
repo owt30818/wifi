@@ -171,6 +171,7 @@ const makeClient = ({ key, label, prefix }) => {
         const sites = (await getAll('/v1/sites')).filter(s => !wantedSite || s.name === wantedSite || s.internalReference === wantedSite);
         const aps = [];
         const clients = [];
+        let clientsErr = false;
         const radiusChecks = [];
         let radiusErr = null;
         const fetches = [];
@@ -192,7 +193,7 @@ const makeClient = ({ key, label, prefix }) => {
                         if (mac) clients.push({ mac, name: c.name || null, ip: c.ipAddress || null, connectedAt: c.connectedAt || null, apId: c.uplinkDeviceId || null });
                     }
                 })
-                .catch(err => console.error(`[UniFi] ${label} clients: ${err.message}`)));
+                .catch(err => { clientsErr = true; console.error(`[UniFi] ${label} clients: ${err.message}`); }));
             const devices = await getAll(`/v1/sites/${site.id}/devices?filter=${encodeURIComponent("features.contains('accessPoint')")}`);
             for (const d of devices) {
                 if (!(d.features || []).includes('accessPoint')) continue; // the UDM Pro lists itself too
@@ -227,7 +228,7 @@ const makeClient = ({ key, label, prefix }) => {
         const perAp = new Map();
         for (const c of clients) perAp.set(c.apId, (perAp.get(c.apId) || 0) + 1);
         for (const ap of aps) ap.clientCount = perAp.get(ap.id) || 0;
-        return { version: info.applicationVersion, aps, clients };
+        return { version: info.applicationVersion, aps, clients: clientsErr ? null : clients };
     };
 
     return { key, label, fetchAps };
@@ -268,7 +269,7 @@ const refresh = (client) => {
     state.set(client.key, s);
     if (s.inflight) return s.inflight;
     s.inflight = withDeadline(client.fetchAps(mismatch => { s.radiusMismatch = mismatch; }), timeoutMs() * 2)
-        .then(({ version, aps, clients }) => Object.assign(s, { aps, clients, version, updatedAt: new Date(), error: null }))
+        .then(({ version, aps, clients }) => Object.assign(s, { aps, clients: clients ?? s.clients, version, updatedAt: new Date(), error: null }))
         .catch(err => {
             s.error = describeError(err);
             s.errorAt = new Date();

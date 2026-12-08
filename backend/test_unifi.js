@@ -61,6 +61,7 @@ assert.strictEqual(buildMetrics(null, null), null);
     const logs = [];
     let radiusResponder;
     let infoResponder;
+    let clientsResponder;
     const respond = (spec) => (cb) => {
         const req = new EventEmitter();
         req.destroy = (e) => process.nextTick(() => req.emit('error', e));
@@ -91,7 +92,7 @@ assert.strictEqual(buildMetrics(null, null), null);
             if (p.endsWith('/v1/info')) return respond(infoResponder())(cb);
             if (p.endsWith('/v1/sites')) return respond({ body: { data: [{ id: 's1', name: 'Default', internalReference: 'default' }], totalCount: 1 } })(cb);
             if (p.endsWith('/rest/radiusprofile')) return respond(radiusResponder())(cb);
-            if (p.endsWith('/clients')) return respond({ body: { data: [], totalCount: 0 } })(cb);
+            if (p.endsWith('/clients')) return respond(clientsResponder())(cb);
             if (p.endsWith('/devices')) return respond({ body: { data: [{ id: 'ap1', name: 'LR-01', model: 'U6', macAddress: 'D0:21:F9:6A:00:01', ipAddress: '10.0.0.1', state: 'ONLINE', features: ['accessPoint'] }], totalCount: 1 } })(cb);
             if (p.endsWith('/statistics/latest')) return respond({ body: { uptimeSec: 3600, interfaces: { radios: [] } } })(cb);
             if (p.endsWith('/devices/ap1')) return respond({ body: { interfaces: { radios: [] } } })(cb);
@@ -99,6 +100,7 @@ assert.strictEqual(buildMetrics(null, null), null);
         };
 
         infoResponder = () => ({ body: { applicationVersion: '9.0.0' } });
+        clientsResponder = () => ({ body: { data: [], totalCount: 0 } });
 
         // 1) Initial fetch detects mismatch
         radiusResponder = () => ({ body: { data: [{ name: 'wifiradius', accounting_enabled: true, auth_servers: [{ ip: '1.1.1.1', x_secret: 'A' }], acct_servers: [{ ip: '1.1.1.1', x_secret: 'B' }] }] } });
@@ -178,6 +180,28 @@ assert.strictEqual(buildMetrics(null, null), null);
         assert.strictEqual(logs.length, 1);
         assert.doesNotMatch(logs[0], new RegExp(secretToken));
         assert.doesNotMatch(logs[0], /x_secret/);
+
+        // 8) Clients fetch failure (HTTP 500) -> keep previous clientsByMac, log error; later empty 200 clears it
+        infoResponder = () => ({ body: { applicationVersion: '9.0.0' } });
+        radiusResponder = () => ({ body: { data: [] } });
+        clientsResponder = () => ({ body: { data: [{ macAddress: 'aa:bb:cc:dd:ee:ff', name: 'laptop', ipAddress: '10.0.1.5', connectedAt: '2026-12-08T00:00:00Z', uplinkDeviceId: 'ap1' }], totalCount: 1 } });
+        snap = await refreshAll();
+        assert.strictEqual(snap.controllers[0].ok, true);
+        assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-FF')?.ap?.id, 'ap1');
+
+        logs.length = 0;
+        clientsResponder = () => ({ status: 500, body: 'err' });
+        snap = await refreshAll();
+        assert.strictEqual(snap.controllers[0].ok, true);
+        assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-FF')?.ap?.id, 'ap1');
+        assert.strictEqual(logs.length, 1);
+        assert.match(logs[0], /clients:.*HTTP 500/);
+
+        logs.length = 0;
+        clientsResponder = () => ({ body: { data: [], totalCount: 0 } });
+        snap = await refreshAll();
+        assert.strictEqual(snap.clientsByMac.size, 0);
+        assert.strictEqual(logs.length, 0);
     } finally {
         https.get = origGet;
         console.error = origError;
