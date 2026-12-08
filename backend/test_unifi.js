@@ -2,7 +2,7 @@
 const assert = require('assert');
 const https = require('https');
 const { EventEmitter } = require('events');
-const { displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, collectPages, buildMetrics, refreshAll } = require('./services/unifi');
+const { displayName, matchPortalAp, buildIpIndex, normalizeMac, macPlus, collectPages, buildMetrics, refreshAll, getSnapshot } = require('./services/unifi');
 
 assert.strictEqual(normalizeMac('d0:21:f9:6a:d1:51'), 'D0-21-F9-6A-D1-51');
 assert.strictEqual(normalizeMac('bad'), null);
@@ -61,10 +61,12 @@ assert.strictEqual(buildMetrics(null, null), null);
     const logs = [];
     let radiusResponder;
     let infoResponder;
+    let clientsResponder;
     const respond = (spec) => (cb) => {
         const req = new EventEmitter();
         req.destroy = (e) => process.nextTick(() => req.emit('error', e));
-        process.nextTick(() => {
+        if (spec.hang) return req; // never answers
+        (spec.delay ? (f) => setTimeout(f, spec.delay) : process.nextTick)(() => {
             if (spec.err) return req.emit('error', spec.err);
             const res = new EventEmitter();
             res.statusCode = spec.status ?? 200;
@@ -90,7 +92,7 @@ assert.strictEqual(buildMetrics(null, null), null);
             if (p.endsWith('/v1/info')) return respond(infoResponder())(cb);
             if (p.endsWith('/v1/sites')) return respond({ body: { data: [{ id: 's1', name: 'Default', internalReference: 'default' }], totalCount: 1 } })(cb);
             if (p.endsWith('/rest/radiusprofile')) return respond(radiusResponder())(cb);
-            if (p.endsWith('/clients')) return respond({ body: { data: [], totalCount: 0 } })(cb);
+            if (p.endsWith('/clients')) return respond(clientsResponder())(cb);
             if (p.endsWith('/devices')) return respond({ body: { data: [{ id: 'ap1', name: 'LR-01', model: 'U6', macAddress: 'D0:21:F9:6A:00:01', ipAddress: '10.0.0.1', state: 'ONLINE', features: ['accessPoint'] }], totalCount: 1 } })(cb);
             if (p.endsWith('/statistics/latest')) return respond({ body: { uptimeSec: 3600, interfaces: { radios: [] } } })(cb);
             if (p.endsWith('/devices/ap1')) return respond({ body: { interfaces: { radios: [] } } })(cb);
@@ -99,10 +101,23 @@ assert.strictEqual(buildMetrics(null, null), null);
 
         infoResponder = () => ({ body: { applicationVersion: '9.0.0' } });
 
-        // 1) Initial fetch detects mismatch
-        radiusResponder = () => ({ body: { data: [{ name: 'wifiradius', accounting_enabled: true, auth_servers: [{ ip: '1.1.1.1', x_secret: 'A' }], acct_servers: [{ ip: '1.1.1.1', x_secret: 'B' }] }] } });
+        // 0) Clients fail on the very first refresh -> ok true, clientsOk false, clientsByMac empty
+        logs.length = 0;
+        radiusResponder = () => ({ body: { data: [] } });
+        clientsResponder = () => ({ status: 500, body: 'err' });
         let snap = await refreshAll();
         assert.strictEqual(snap.controllers[0].ok, true);
+        assert.strictEqual(snap.controllers[0].clientsOk, false);
+        assert.strictEqual(snap.clientsByMac.size, 0);
+        assert.strictEqual(logs.length, 1);
+        assert.match(logs[0], /clients:.*HTTP 500/);
+
+        // 1) Initial fetch detects mismatch (and clients load succeeds -> clientsOk true)
+        clientsResponder = () => ({ body: { data: [], totalCount: 0 } });
+        radiusResponder = () => ({ body: { data: [{ name: 'wifiradius', accounting_enabled: true, auth_servers: [{ ip: '1.1.1.1', x_secret: 'A' }], acct_servers: [{ ip: '1.1.1.1', x_secret: 'B' }] }] } });
+        snap = await refreshAll();
+        assert.strictEqual(snap.controllers[0].ok, true);
+        assert.strictEqual(snap.controllers[0].clientsOk, true);
         assert.strictEqual(snap.aps.length, 1);
         assert.deepStrictEqual(snap.radiusMismatch, [{ controller: 'UDM Pro', profile: 'wifiradius' }]);
 
@@ -146,6 +161,23 @@ assert.strictEqual(buildMetrics(null, null), null);
         assert.deepStrictEqual(snap.radiusMismatch, [{ controller: 'UDM Pro', profile: 'wifiradius' }]);
         assert.match(logs[0], /radiusprofile: parse error$/);
 
+        // 5b) radiusprofile never answers -> AP refresh does not wait for it, previous mismatch kept
+        logs.length = 0;
+        radiusResponder = () => ({ hang: true });
+        snap = await refreshAll();
+        assert.strictEqual(snap.controllers[0].ok, true);
+        assert.strictEqual(snap.aps.length, 1);
+        assert.deepStrictEqual(snap.radiusMismatch, [{ controller: 'UDM Pro', profile: 'wifiradius' }]);
+        assert.strictEqual(logs.length, 0);
+
+        // 5c) radiusprofile answers after the APs are done -> stored when it arrives, not dropped
+        radiusResponder = () => ({ delay: 50, body: { data: [{ name: 'late', accounting_enabled: true, auth_servers: [{ ip: '1.1.1.1', x_secret: 'A' }], acct_servers: [{ ip: '1.1.1.1', x_secret: 'B' }] }] } });
+        snap = await refreshAll();
+        assert.strictEqual(snap.controllers[0].ok, true);
+        assert.deepStrictEqual(snap.radiusMismatch, [{ controller: 'UDM Pro', profile: 'wifiradius' }]);
+        await new Promise(r => setTimeout(r, 100));
+        assert.deepStrictEqual((await getSnapshot()).radiusMismatch, [{ controller: 'UDM Pro', profile: 'late' }]);
+
         // 6) Fixed secrets on radiusprofile -> mismatch clears
         logs.length = 0;
         radiusResponder = () => ({ body: { data: [{ name: 'wifiradius', accounting_enabled: true, auth_servers: [{ ip: '1.1.1.1', x_secret: 'A' }], acct_servers: [{ ip: '1.1.1.1', x_secret: 'A' }] }] } });
@@ -160,6 +192,60 @@ assert.strictEqual(buildMetrics(null, null), null);
         assert.strictEqual(logs.length, 1);
         assert.doesNotMatch(logs[0], new RegExp(secretToken));
         assert.doesNotMatch(logs[0], /x_secret/);
+
+        // 8) Clients fetch failure (HTTP 500) -> keep previous clientsByMac while under 5 min, drop once expired; successful load refreshes list/timestamp
+        const origNow = Date.now;
+        try {
+            infoResponder = () => ({ body: { applicationVersion: '9.0.0' } });
+            radiusResponder = () => ({ body: { data: [] } });
+            const oneClient = () => ({ body: { data: [{ macAddress: 'aa:bb:cc:dd:ee:ff', name: 'laptop', ipAddress: '10.0.1.5', connectedAt: '2026-12-08T00:00:00Z', uplinkDeviceId: 'ap1' }], totalCount: 1 } });
+            clientsResponder = oneClient;
+            snap = await refreshAll();
+            assert.strictEqual(snap.controllers[0].ok, true);
+            assert.strictEqual(snap.controllers[0].clientsOk, true);
+            assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-FF')?.ap?.id, 'ap1');
+
+            logs.length = 0;
+            clientsResponder = () => ({ status: 500, body: 'err' });
+            snap = await refreshAll();
+            assert.strictEqual(snap.controllers[0].ok, true);
+            assert.strictEqual(snap.controllers[0].clientsOk, true);
+            assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-FF')?.ap?.id, 'ap1');
+            assert.strictEqual(logs.length, 1);
+            assert.match(logs[0], /clients:.*HTTP 500/);
+
+            // Once last successful clients load is older than 5 minutes, kept list expires
+            const later = origNow() + 5 * 60 * 1000 + 1000;
+            Date.now = () => later;
+            logs.length = 0;
+            snap = await refreshAll();
+            assert.strictEqual(snap.controllers[0].ok, true);
+            assert.strictEqual(snap.controllers[0].clientsOk, false);
+            assert.strictEqual(snap.clientsByMac.has('AA-BB-CC-DD-EE-FF'), false);
+            assert.strictEqual(snap.clientsByMac.size, 0);
+            assert.strictEqual(logs.length, 1);
+            assert.match(logs[0], /clients:.*HTTP 500/);
+
+            // Successful load restores list and refreshes timestamp, so an immediate failure keeps it again
+            clientsResponder = oneClient;
+            snap = await refreshAll();
+            assert.strictEqual(snap.controllers[0].clientsOk, true);
+            assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-FF')?.ap?.id, 'ap1');
+
+            clientsResponder = () => ({ status: 500, body: 'err' });
+            snap = await refreshAll();
+            assert.strictEqual(snap.controllers[0].clientsOk, true);
+            assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-FF')?.ap?.id, 'ap1');
+
+            logs.length = 0;
+            clientsResponder = () => ({ body: { data: [], totalCount: 0 } });
+            snap = await refreshAll();
+            assert.strictEqual(snap.controllers[0].clientsOk, true);
+            assert.strictEqual(snap.clientsByMac.size, 0);
+            assert.strictEqual(logs.length, 0);
+        } finally {
+            Date.now = origNow;
+        }
     } finally {
         https.get = origGet;
         console.error = origError;

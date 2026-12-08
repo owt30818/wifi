@@ -93,7 +93,7 @@ const diagnose = (d, now = Date.now()) => {
     const ap = d.unifiClient?.ap || d.sessionAp;
     out.push(...diagnoseAp(ap, now));
     if (ap && d.acctMissing) {
-        out.push({ level: 'info', text: `AP ${ap.name}는 최근 ${LIMITS.acctWindowHours}시간 RADIUS 세션 기록(accounting)이 들어오지 않습니다. 세션이 비어 보여도 인증은 정상일 수 있습니다 (운영 가이드 'accounting 누락').` });
+        out.push({ level: 'info', text: `AP ${ap.name}는 최근 ${LIMITS.acctWindowHours}시간 접속자가 있었지만 RADIUS 세션 기록(accounting)이 없습니다. 세션이 비어 보여도 인증은 정상일 수 있습니다 (운영 가이드 'accounting 누락').` });
     }
 
     if (!d.unifiEnabled) out.push({ level: 'info', text: 'UniFi 연동이 꺼져 있거나 연결되지 않아 AP 상태는 확인하지 못했습니다.' });
@@ -105,21 +105,35 @@ const diagnose = (d, now = Date.now()) => {
     return out.sort((a, b) => rank[a.level] - rank[b.level]);
 };
 
+const rowMatchesAp = (r, ap) => {
+    if (!ap) return false;
+    if (ap.ip && r.nasipaddress === ap.ip) return true;
+    const bssid = normalizeMac(r.bssid);
+    return !!(bssid && ap.mac && (bssid === ap.mac || bssid === macPlus(ap.mac, 2)));
+};
+
 /**
  * APs that had clients in the window but no radacct row was written for them (accounting lost).
  * Typical cause: the controller's RADIUS profile uses a different secret for accounting than for auth.
  * @param busy  ap_metrics_history rows { ap_id, clients } ONLINE with clients > 0 in the window
- * @param acct  radacct rows { nasipaddress, bssid } touched in the window (bssid = calledstationid MAC part)
+ * @param acct  radacct rows { nasipaddress, bssid, mac, recent }: stopped in the window or still open
+ *              (bssid = calledstationid MAC part, mac = callingstationid, recent = started or stopped in the window)
  * @param aps   current UniFi APs (for IP and MAC); an AP UniFi no longer lists is skipped, not guessed
+ * @param connected  Map of MAC -> current UniFi AP object (or null). Interim updates are off, so a device attached
+ *              for days has only its old Acct-Start: an open session counts only while its device is still connected
+ *              to the same AP the session was recorded on. An open session of a gone or roamed device is a lost
+ *              Acct-Stop and must not hide the AP (LR-01 has some from August).
  * ponytail: clients on a non-RADIUS SSID also count, so an AP serving only such an SSID is a false positive.
+ * ponytail: right after accounting breaks, a device still attached to the same AP from before hides it until it leaves or roams.
  */
-const findAcctGaps = (busy, acct, aps) => {
-    const ips = new Set(acct.map(r => r.nasipaddress));
-    const macs = new Set(acct.map(r => normalizeMac(r.bssid)).filter(Boolean));
+const findAcctGaps = (busy, acct, aps, connected = new Map()) => {
+    const live = acct.filter(r => Number(r.recent) || rowMatchesAp(r, connected.get(normalizeMac(r.mac))));
+    const ips = new Set(live.map(r => r.nasipaddress).filter(Boolean));
+    const macs = new Set(live.map(r => normalizeMac(r.bssid)).filter(Boolean));
     const byId = new Map(aps.map(ap => [ap.id, ap]));
     return busy
         .map(b => ({ b, ap: byId.get(b.ap_id) }))
-        .filter(({ ap }) => ap && !ips.has(ap.ip) && !(ap.mac && (macs.has(ap.mac) || macs.has(macPlus(ap.mac, 2)))))
+        .filter(({ ap }) => ap && !(ap.ip && ips.has(ap.ip)) && !(ap.mac && (macs.has(ap.mac) || macs.has(macPlus(ap.mac, 2)))))
         .map(({ b, ap }) => ({ id: ap.id, name: ap.name, controller: ap.controllerLabel, ip: ap.ip, clients: Number(b.clients) }));
 };
 

@@ -1,6 +1,12 @@
-// Self-check for services/apHistory.js row building. Run: node test_ap_history.js (needs backend deps, no DB connection)
+// Self-check for services/apHistory.js rows + accounting-gap check and the routes that show it.
+// Run: node test_ap_history.js (needs backend deps; db and UniFi are stubbed, no DB connection)
 const assert = require('assert');
-const { rowsFor, bucketOf } = require('./services/apHistory');
+const dbPath = require.resolve('./db');
+const fakeDb = { query: null, execute: async () => [[]] };
+require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: fakeDb };
+const unifi = require('./services/unifi');
+const apHistory = require('./services/apHistory');
+const { rowsFor, bucketOf, accountingGaps } = apHistory;
 
 // 5-minute buckets
 assert.strictEqual(bucketOf(Date.parse('2026-12-07T05:07:42Z')).toISOString(), '2026-12-07T05:05:00.000Z');
@@ -20,4 +26,92 @@ assert.deepStrictEqual(rows[0], ['udm', 'a1', 'U6-LR_07', b, 'ONLINE', 12.5, 8, 
 // Offline AP: state kept, metrics null
 assert.deepStrictEqual(rows[1].slice(4), ['OFFLINE', null, null, null, null, null]);
 
-console.log('ok: ap history rows');
+// --- accountingGaps + /api/dashboard/unifi + /api/troubleshoot/device/:mac ---
+const handler = (router, path) => router.stack.find(l => l.route?.path === path).route.stack.at(-1).handle;
+const call = async (router, path, params = {}) => {
+    const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { this.body = b; } };
+    await handler(router, path)({ params, query: {} }, res);
+    return res;
+};
+const uap = (id, ip, mac) => ({ id, name: `LR-${id}`, controller: 'udm', controllerLabel: 'UDM Pro', ip, mac, state: 'ONLINE', metrics: null });
+const A = uap('A', '10.0.0.1', 'D0-21-F9-6A-00-01');
+const C = uap('C', '10.0.0.3', 'D0-21-F9-6A-00-21');
+const snapshot = {
+    enabled: true, aps: [A, C], controllers: [{ key: 'udm', clientsOk: true, updatedAt: new Date() }], ipIndex: new Map(),
+    radiusMismatch: [{ controller: 'UDM Pro', profile: 'wifiradius' }],
+    clientsByMac: new Map([['AA-AA-AA-AA-AA-0C', { ap: C }], ['AA-AA-AA-AA-AA-0A', { ap: A }]]),
+};
+unifi.getSnapshot = async () => snapshot;
+let acctSql = [];
+const okQuery = async (sql, params) => {
+    if (/ap_metrics_history/.test(sql)) return [[{ ap_id: 'A', clients: 2 }, { ap_id: 'C', clients: '4' }]];
+    acctSql.push({ sql, params });
+    // A: only a days-old open session, device still connected to A (interim off) -> counts.
+    // C: only open sessions of a gone device and a device now roamed to A (lost Acct-Stop) -> neither counts.
+    return [[{ nasipaddress: '10.0.0.1', bssid: null, mac: 'aa:aa:aa:aa:aa:0a', recent: 0 },
+             { nasipaddress: '10.0.0.3', bssid: null, mac: 'BB-BB-BB-BB-BB-01', recent: 0 },
+             { nasipaddress: '10.0.0.3', bssid: null, mac: 'AA-AA-AA-AA-AA-0A', recent: 0 }]];
+};
+const dashboard = require('./routes/dashboard');
+const troubleshoot = require('./routes/troubleshoot');
+const accountingText = /세션 기록\(accounting\)이 없습니다/;
+
+(async () => {
+    const origError = console.error;
+    console.error = () => {};
+    try {
+        // Check failing (DB error) -> dashboard still answers with acct_missing [], troubleshoot shows no accounting note
+        fakeDb.query = async () => { throw Object.assign(new Error('boom'), { code: 'ER_LOCK_WAIT_TIMEOUT' }); };
+        let r = await call(dashboard, '/unifi');
+        assert.strictEqual(r.code, 200);
+        assert.deepStrictEqual(r.body.acct_missing, []);
+        assert.deepStrictEqual(r.body.radius_mismatch, snapshot.radiusMismatch);
+        r = await call(troubleshoot, '/device/:mac', { mac: 'AA-AA-AA-AA-AA-0C' });
+        assert.strictEqual(r.code, 200);
+        assert.doesNotMatch(r.body.diagnosis.map(d => d.text).join('\n'), accountingText);
+
+        // radacct read = every open session + sessions stopped in the 6h window; recent = started/stopped in it
+        fakeDb.query = okQuery;
+        r = await call(dashboard, '/unifi');
+        assert.deepStrictEqual(r.body.acct_missing.map(g => [g.name, g.clients]), [['LR-C', 4]]);
+        const oneLine = acctSql[0].sql.replace(/\s+/g, ' ');
+        assert.match(oneLine, /WHERE acctstoptime IS NULL OR acctstoptime >= NOW\(\) - INTERVAL \? HOUR$/);
+        assert.match(oneLine, /\(acctstoptime IS NOT NULL OR acctstarttime >= NOW\(\) - INTERVAL \? HOUR\) AS recent/);
+        assert.match(oneLine, /callingstationid AS mac/);
+        assert.deepStrictEqual(acctSql[0].params, [6, 6]);
+        // Troubleshoot: device on C gets the note, device on A does not
+        r = await call(troubleshoot, '/device/:mac', { mac: 'AA-AA-AA-AA-AA-0C' });
+        assert.match(r.body.diagnosis.map(d => d.text).join('\n'), accountingText);
+        r = await call(troubleshoot, '/device/:mac', { mac: 'AA-AA-AA-AA-AA-0A' });
+        assert.doesNotMatch(r.body.diagnosis.map(d => d.text).join('\n'), accountingText);
+
+        // Cached 5 minutes: no new radacct query inside, a new one after
+        await accountingGaps(Date.now() + 4 * 60 * 1000);
+        assert.strictEqual(acctSql.length, 1);
+        await accountingGaps(Date.now() + 6 * 60 * 1000);
+        assert.strictEqual(acctSql.length, 2);
+
+        // Controller with unknown clients (clientsOk: false) -> its APs are skipped, not flagged
+        snapshot.controllers[0].clientsOk = false;
+        assert.deepStrictEqual(await accountingGaps(Date.now() + 12 * 60 * 1000), []);
+        snapshot.controllers[0].clientsOk = true;
+        assert.deepStrictEqual((await accountingGaps(Date.now() + 20 * 60 * 1000)).map(g => g.name), ['LR-C']);
+
+        // radacct missing -> error to the caller, the check (and history recording) stays on
+        const noTable = (t) => Object.assign(new Error(`Table 'radius.${t}' doesn't exist`), { code: 'ER_NO_SUCH_TABLE', sqlMessage: `Table 'radius.${t}' doesn't exist` });
+        fakeDb.query = async (sql) => { if (/radacct/.test(sql)) throw noTable('radacct'); return [[]]; };
+        await assert.rejects(accountingGaps(Date.now() + 30 * 60 * 1000), /radacct/);
+        fakeDb.query = okQuery;
+        assert.deepStrictEqual((await accountingGaps(Date.now() + 40 * 60 * 1000)).map(g => g.name), ['LR-C']);
+
+        // History table missing -> [] and the check stops querying
+        let queries = 0;
+        fakeDb.query = async () => { queries++; throw noTable('ap_metrics_history'); };
+        assert.deepStrictEqual(await accountingGaps(Date.now() + 60 * 60 * 1000), []);
+        assert.deepStrictEqual(await accountingGaps(Date.now() + 2 * 60 * 60 * 1000), []);
+        assert.strictEqual(queries, 2); // both parallel queries of the first call, none after
+    } finally {
+        console.error = origError;
+    }
+    console.log('ok: ap history rows + accounting gaps + dashboard/troubleshoot wiring');
+})().catch(e => { console.error(e); process.exit(1); });

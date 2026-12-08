@@ -101,21 +101,35 @@ const query = async (apId, range) => {
 };
 
 // APs with clients but no accounting lately (see diagnose.findAcctGaps). Cached 5 minutes per worker.
-// ponytail: radacct.acctupdatetime has no index, so this scans radacct; add one if the table gets large.
+// One range on the acctstoptime index: sessions stopped in the window plus every open one (stale ones included;
+// findAcctGaps keeps an old open session only while UniFi still sees that device on the same AP).
+// Controllers whose client list is unknown (clientsOk=false) are skipped so old open sessions aren't misjudged.
 const ACCT_CACHE_MS = 5 * 60 * 1000;
 let acctCache = { at: 0, data: [] };
 const accountingGaps = async (now = Date.now()) => {
-    if (tableMissing || now - acctCache.at < ACCT_CACHE_MS) return acctCache.data;
+    if (tableMissing) return [];
+    if (now - acctCache.at < ACCT_CACHE_MS) return acctCache.data;
     const hours = LIMITS.acctWindowHours;
-    const [[busy], [acct], { aps }] = await Promise.all([
-        db.query(`SELECT ap_id, MAX(clients) AS clients FROM ap_metrics_history
-                  WHERE bucket >= NOW() - INTERVAL ? HOUR AND state = 'ONLINE' AND clients > 0 GROUP BY ap_id`, [hours]),
-        db.query(`SELECT DISTINCT nasipaddress, LEFT(calledstationid, 17) AS bssid FROM radacct
-                  WHERE acctupdatetime >= NOW() - INTERVAL ? HOUR`, [hours]),
-        unifi.getSnapshot(),
-    ]);
-    acctCache = { at: now, data: findAcctGaps(busy, acct, aps) };
-    return acctCache.data;
+    try {
+        const [[busy], [acct], { aps, controllers, clientsByMac }] = await Promise.all([
+            db.query(`SELECT ap_id, MAX(clients) AS clients FROM ap_metrics_history
+                      WHERE bucket >= NOW() - INTERVAL ? HOUR AND state = 'ONLINE' AND clients > 0 GROUP BY ap_id`, [hours]),
+            db.query(`SELECT nasipaddress, LEFT(calledstationid, 17) AS bssid, callingstationid AS mac,
+                             (acctstoptime IS NOT NULL OR acctstarttime >= NOW() - INTERVAL ? HOUR) AS recent
+                      FROM radacct WHERE acctstoptime IS NULL OR acctstoptime >= NOW() - INTERVAL ? HOUR`, [hours, hours]),
+            unifi.getSnapshot(),
+        ]);
+        const withClients = new Set(controllers.filter(c => c.clientsOk).map(c => c.key));
+        const connected = new Map([...clientsByMac].map(([mac, c]) => [mac, c.ap]));
+        acctCache = { at: now, data: findAcctGaps(busy, acct, aps.filter(ap => withClients.has(ap.controller)), connected) };
+        return acctCache.data;
+    } catch (err) {
+        // Only the history table missing turns the check (and recordOnce) off; a radacct problem is the caller's.
+        if (err.code !== 'ER_NO_SUCH_TABLE' || !/ap_metrics_history/.test(err.sqlMessage || err.message)) throw err;
+        tableMissing = true;
+        console.error('[APHistory] table ap_metrics_history missing; run: node migrate_ap_metrics_history.js');
+        return [];
+    }
 };
 
 module.exports = { start, recordOnce, query, rowsFor, bucketOf, RANGES, accountingGaps };
