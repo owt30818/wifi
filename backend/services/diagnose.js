@@ -123,7 +123,7 @@ const rowMatchesAp = (r, ap) => {
  *              for days has only its old Acct-Start: an open session counts only while its device is still connected
  *              to the same AP the session was recorded on. An open session of a gone or roamed device is a lost
  *              Acct-Stop and must not hide the AP (LR-01 has some from August).
- * ponytail: clients on a non-RADIUS SSID also count, so an AP serving only such an SSID is a false positive.
+ * ponytail: non-accounting SSIDs are excluded by the caller (apHistory.accountingGaps keeps only APs with a client on an SSID seen in radacct in 30d, or with unknown ssid), so an AP drops off once those clients leave and a brand-new RADIUS SSID is ignored until its first accounting row.
  * ponytail: right after accounting breaks, a device still attached to the same AP from before hides it until it leaves or roams.
  */
 const findAcctGaps = (busy, acct, aps, connected = new Map()) => {

@@ -177,22 +177,33 @@ const makeClient = ({ key, label, prefix }) => {
         const radiusChecks = [];
         let radiusErr = null;
         const fetches = [];
+        const ssidByMac = new Map();
         for (const site of sites) {
-            // The official API has no RADIUS profiles; the classic one does.
+            // The official API has no RADIUS profiles or per-client SSID; the classic one does.
             if (site.internalReference) {
-                radiusChecks.push(get(`/api/s/${encodeURIComponent(site.internalReference)}/rest/radiusprofile`, '/proxy/network')
+                const ref = encodeURIComponent(site.internalReference);
+                radiusChecks.push(get(`/api/s/${ref}/rest/radiusprofile`, '/proxy/network')
                     .then(r => {
                         if (!Array.isArray(r?.data)) throw new Error('unexpected radiusprofile payload');
                         return acctSecretMismatches(r.data);
                     })
                     .catch(err => { radiusErr = radiusErr || err; return []; })); // handled now: AP fetches below may still throw
+                fetches.push(get(`/api/s/${ref}/stat/sta`, '/proxy/network')
+                    .then(r => {
+                        if (!Array.isArray(r?.data)) throw new Error('unexpected stat/sta payload');
+                        for (const c of r.data) {
+                            const mac = normalizeMac(c.mac);
+                            if (mac && typeof c.essid === 'string' && c.essid) ssidByMac.set(mac, c.essid);
+                        }
+                    })
+                    .catch(err => console.error(`[UniFi] ${label} stat/sta: ${err.status || err.code || 'parse error'}`)));
             }
-            // Wireless clients and the AP they are attached to (uplinkDeviceId). No SSID/RSSI in the official API.
+            // Wireless clients and the AP they are attached to (uplinkDeviceId). SSID is attached from stat/sta above.
             fetches.push(getAll(`/v1/sites/${site.id}/clients?filter=${encodeURIComponent("type.eq('WIRELESS')")}`)
                 .then(list => {
                     for (const c of list) {
                         const mac = normalizeMac(c.macAddress);
-                        if (mac) clients.push({ mac, name: c.name || null, ip: c.ipAddress || null, connectedAt: c.connectedAt || null, apId: c.uplinkDeviceId || null });
+                        if (mac) clients.push({ mac, name: c.name || null, ip: c.ipAddress || null, connectedAt: c.connectedAt || null, apId: c.uplinkDeviceId || null, ssid: null });
                     }
                 })
                 .catch(err => { clientsErr = true; console.error(`[UniFi] ${label} clients: ${err.message}`); }));
@@ -227,6 +238,7 @@ const makeClient = ({ key, label, prefix }) => {
             console.error(`[UniFi] ${label} radiusprofile: ${radiusErr.status || radiusErr.code || 'parse error'}`);
         });
         await Promise.all(fetches);
+        for (const c of clients) c.ssid = ssidByMac.get(c.mac) || null;
         const perAp = new Map();
         for (const c of clients) perAp.set(c.apId, (perAp.get(c.apId) || 0) + 1);
         for (const ap of aps) ap.clientCount = perAp.get(ap.id) || 0;

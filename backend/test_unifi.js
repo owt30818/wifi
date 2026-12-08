@@ -62,6 +62,7 @@ assert.strictEqual(buildMetrics(null, null), null);
     let radiusResponder;
     let infoResponder;
     let clientsResponder;
+    let staResponder = () => ({ body: { data: [] } });
     const respond = (spec) => (cb) => {
         const req = new EventEmitter();
         req.destroy = (e) => process.nextTick(() => req.emit('error', e));
@@ -92,6 +93,7 @@ assert.strictEqual(buildMetrics(null, null), null);
             if (p.endsWith('/v1/info')) return respond(infoResponder())(cb);
             if (p.endsWith('/v1/sites')) return respond({ body: { data: [{ id: 's1', name: 'Default', internalReference: 'default' }], totalCount: 1 } })(cb);
             if (p.endsWith('/rest/radiusprofile')) return respond(radiusResponder())(cb);
+            if (p.endsWith('/stat/sta')) return respond(staResponder())(cb);
             if (p.endsWith('/clients')) return respond(clientsResponder())(cb);
             if (p.endsWith('/devices')) return respond({ body: { data: [{ id: 'ap1', name: 'LR-01', model: 'U6', macAddress: 'D0:21:F9:6A:00:01', ipAddress: '10.0.0.1', state: 'ONLINE', features: ['accessPoint'] }], totalCount: 1 } })(cb);
             if (p.endsWith('/statistics/latest')) return respond({ body: { uptimeSec: 3600, interfaces: { radios: [] } } })(cb);
@@ -246,6 +248,35 @@ assert.strictEqual(buildMetrics(null, null), null);
         } finally {
             Date.now = origNow;
         }
+
+        // 9) stat/sta maps essid onto clients; HTTP 500 -> refresh ok, clients keep ssid null, log line has no body
+        infoResponder = () => ({ body: { applicationVersion: '9.0.0' } });
+        radiusResponder = () => ({ body: { data: [] } });
+        clientsResponder = () => ({ body: { data: [
+            { macAddress: 'aa:bb:cc:dd:ee:01', name: 'laptop', ipAddress: '10.0.1.1', connectedAt: '2026-12-08T00:00:00Z', uplinkDeviceId: 'ap1' },
+            { macAddress: 'aa:bb:cc:dd:ee:02', name: 'tablet', ipAddress: '10.0.1.2', connectedAt: '2026-12-08T00:00:00Z', uplinkDeviceId: 'ap1' },
+        ], totalCount: 2 } });
+        staResponder = () => ({ body: { data: [
+            { mac: 'aa:bb:cc:dd:ee:01', essid: 'YS-Auth-WIFI-2025' },
+        ] } });
+        logs.length = 0;
+        snap = await refreshAll();
+        assert.strictEqual(snap.controllers[0].ok, true);
+        assert.strictEqual(snap.controllers[0].clientsOk, true);
+        assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-01')?.ssid, 'YS-Auth-WIFI-2025');
+        assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-02')?.ssid, null);
+        assert.strictEqual(logs.length, 0);
+
+        logs.length = 0;
+        staResponder = () => ({ status: 500, body: 'SENSITIVE_STA_BODY_12345' });
+        snap = await refreshAll();
+        assert.strictEqual(snap.controllers[0].ok, true);
+        assert.strictEqual(snap.controllers[0].clientsOk, true);
+        assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-01')?.ssid, null);
+        assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-02')?.ssid, null);
+        assert.strictEqual(logs.length, 1);
+        assert.match(logs[0], /stat\/sta: 500$/);
+        assert.doesNotMatch(logs[0], /SENSITIVE_STA_BODY_12345/);
     } finally {
         https.get = origGet;
         console.error = origError;
