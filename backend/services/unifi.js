@@ -276,7 +276,7 @@ const refresh = (client) => {
             const keepClients = s.clients && s.clientsAt != null && now - s.clientsAt < CLIENTS_STALE_MS;
             Object.assign(s, {
                 aps,
-                clients: clients ?? (keepClients ? s.clients : []),
+                clients: clients ?? (keepClients ? s.clients : null),
                 clientsAt: clients ? now : s.clientsAt,
                 version,
                 updatedAt: new Date(now),
@@ -314,6 +314,7 @@ const getSnapshot = async () => {
             key: c.key,
             label: c.label,
             ok: !c.configError && !s.error && !!s.updatedAt,
+            clientsOk: Array.isArray(s.clients),
             error: c.configError || s.error || null,
             version: s.version || null,
             updatedAt: s.updatedAt || null,

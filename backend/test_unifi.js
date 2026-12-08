@@ -100,12 +100,24 @@ assert.strictEqual(buildMetrics(null, null), null);
         };
 
         infoResponder = () => ({ body: { applicationVersion: '9.0.0' } });
-        clientsResponder = () => ({ body: { data: [], totalCount: 0 } });
 
-        // 1) Initial fetch detects mismatch
-        radiusResponder = () => ({ body: { data: [{ name: 'wifiradius', accounting_enabled: true, auth_servers: [{ ip: '1.1.1.1', x_secret: 'A' }], acct_servers: [{ ip: '1.1.1.1', x_secret: 'B' }] }] } });
+        // 0) Clients fail on the very first refresh -> ok true, clientsOk false, clientsByMac empty
+        logs.length = 0;
+        radiusResponder = () => ({ body: { data: [] } });
+        clientsResponder = () => ({ status: 500, body: 'err' });
         let snap = await refreshAll();
         assert.strictEqual(snap.controllers[0].ok, true);
+        assert.strictEqual(snap.controllers[0].clientsOk, false);
+        assert.strictEqual(snap.clientsByMac.size, 0);
+        assert.strictEqual(logs.length, 1);
+        assert.match(logs[0], /clients:.*HTTP 500/);
+
+        // 1) Initial fetch detects mismatch (and clients load succeeds -> clientsOk true)
+        clientsResponder = () => ({ body: { data: [], totalCount: 0 } });
+        radiusResponder = () => ({ body: { data: [{ name: 'wifiradius', accounting_enabled: true, auth_servers: [{ ip: '1.1.1.1', x_secret: 'A' }], acct_servers: [{ ip: '1.1.1.1', x_secret: 'B' }] }] } });
+        snap = await refreshAll();
+        assert.strictEqual(snap.controllers[0].ok, true);
+        assert.strictEqual(snap.controllers[0].clientsOk, true);
         assert.strictEqual(snap.aps.length, 1);
         assert.deepStrictEqual(snap.radiusMismatch, [{ controller: 'UDM Pro', profile: 'wifiradius' }]);
 
@@ -190,12 +202,14 @@ assert.strictEqual(buildMetrics(null, null), null);
             clientsResponder = oneClient;
             snap = await refreshAll();
             assert.strictEqual(snap.controllers[0].ok, true);
+            assert.strictEqual(snap.controllers[0].clientsOk, true);
             assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-FF')?.ap?.id, 'ap1');
 
             logs.length = 0;
             clientsResponder = () => ({ status: 500, body: 'err' });
             snap = await refreshAll();
             assert.strictEqual(snap.controllers[0].ok, true);
+            assert.strictEqual(snap.controllers[0].clientsOk, true);
             assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-FF')?.ap?.id, 'ap1');
             assert.strictEqual(logs.length, 1);
             assert.match(logs[0], /clients:.*HTTP 500/);
@@ -206,6 +220,7 @@ assert.strictEqual(buildMetrics(null, null), null);
             logs.length = 0;
             snap = await refreshAll();
             assert.strictEqual(snap.controllers[0].ok, true);
+            assert.strictEqual(snap.controllers[0].clientsOk, false);
             assert.strictEqual(snap.clientsByMac.has('AA-BB-CC-DD-EE-FF'), false);
             assert.strictEqual(snap.clientsByMac.size, 0);
             assert.strictEqual(logs.length, 1);
@@ -214,15 +229,18 @@ assert.strictEqual(buildMetrics(null, null), null);
             // Successful load restores list and refreshes timestamp, so an immediate failure keeps it again
             clientsResponder = oneClient;
             snap = await refreshAll();
+            assert.strictEqual(snap.controllers[0].clientsOk, true);
             assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-FF')?.ap?.id, 'ap1');
 
             clientsResponder = () => ({ status: 500, body: 'err' });
             snap = await refreshAll();
+            assert.strictEqual(snap.controllers[0].clientsOk, true);
             assert.strictEqual(snap.clientsByMac.get('AA-BB-CC-DD-EE-FF')?.ap?.id, 'ap1');
 
             logs.length = 0;
             clientsResponder = () => ({ body: { data: [], totalCount: 0 } });
             snap = await refreshAll();
+            assert.strictEqual(snap.controllers[0].clientsOk, true);
             assert.strictEqual(snap.clientsByMac.size, 0);
             assert.strictEqual(logs.length, 0);
         } finally {

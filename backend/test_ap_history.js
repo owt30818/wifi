@@ -37,7 +37,7 @@ const uap = (id, ip, mac) => ({ id, name: `LR-${id}`, controller: 'udm', control
 const A = uap('A', '10.0.0.1', 'D0-21-F9-6A-00-01');
 const C = uap('C', '10.0.0.3', 'D0-21-F9-6A-00-21');
 const snapshot = {
-    enabled: true, aps: [A, C], controllers: [{ updatedAt: new Date() }], ipIndex: new Map(),
+    enabled: true, aps: [A, C], controllers: [{ key: 'udm', clientsOk: true, updatedAt: new Date() }], ipIndex: new Map(),
     radiusMismatch: [{ controller: 'UDM Pro', profile: 'wifiradius' }],
     clientsByMac: new Map([['AA-AA-AA-AA-AA-0C', { ap: C }], ['AA-AA-AA-AA-AA-0A', { ap: A }]]),
 };
@@ -90,6 +90,12 @@ const accountingText = /세션 기록\(accounting\)이 없습니다/;
         assert.strictEqual(acctSql.length, 1);
         await accountingGaps(Date.now() + 6 * 60 * 1000);
         assert.strictEqual(acctSql.length, 2);
+
+        // Controller with unknown clients (clientsOk: false) -> its APs are skipped, not flagged
+        snapshot.controllers[0].clientsOk = false;
+        assert.deepStrictEqual(await accountingGaps(Date.now() + 12 * 60 * 1000), []);
+        snapshot.controllers[0].clientsOk = true;
+        assert.deepStrictEqual((await accountingGaps(Date.now() + 20 * 60 * 1000)).map(g => g.name), ['LR-C']);
 
         // radacct missing -> error to the caller, the check (and history recording) stays on
         const noTable = (t) => Object.assign(new Error(`Table 'radius.${t}' doesn't exist`), { code: 'ER_NO_SUCH_TABLE', sqlMessage: `Table 'radius.${t}' doesn't exist` });

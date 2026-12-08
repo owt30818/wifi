@@ -103,6 +103,7 @@ const query = async (apId, range) => {
 // APs with clients but no accounting lately (see diagnose.findAcctGaps). Cached 5 minutes per worker.
 // One range on the acctstoptime index: sessions stopped in the window plus every open one (stale ones included;
 // findAcctGaps keeps an old open session only while UniFi still sees that device on the same AP).
+// Controllers whose client list is unknown (clientsOk=false) are skipped so old open sessions aren't misjudged.
 const ACCT_CACHE_MS = 5 * 60 * 1000;
 let acctCache = { at: 0, data: [] };
 const accountingGaps = async (now = Date.now()) => {
@@ -110,7 +111,7 @@ const accountingGaps = async (now = Date.now()) => {
     if (now - acctCache.at < ACCT_CACHE_MS) return acctCache.data;
     const hours = LIMITS.acctWindowHours;
     try {
-        const [[busy], [acct], { aps, clientsByMac }] = await Promise.all([
+        const [[busy], [acct], { aps, controllers, clientsByMac }] = await Promise.all([
             db.query(`SELECT ap_id, MAX(clients) AS clients FROM ap_metrics_history
                       WHERE bucket >= NOW() - INTERVAL ? HOUR AND state = 'ONLINE' AND clients > 0 GROUP BY ap_id`, [hours]),
             db.query(`SELECT nasipaddress, LEFT(calledstationid, 17) AS bssid, callingstationid AS mac,
@@ -118,8 +119,9 @@ const accountingGaps = async (now = Date.now()) => {
                       FROM radacct WHERE acctstoptime IS NULL OR acctstoptime >= NOW() - INTERVAL ? HOUR`, [hours, hours]),
             unifi.getSnapshot(),
         ]);
+        const withClients = new Set(controllers.filter(c => c.clientsOk).map(c => c.key));
         const connected = new Map([...clientsByMac].map(([mac, c]) => [mac, c.ap]));
-        acctCache = { at: now, data: findAcctGaps(busy, acct, aps, connected) };
+        acctCache = { at: now, data: findAcctGaps(busy, acct, aps.filter(ap => withClients.has(ap.controller)), connected) };
         return acctCache.data;
     } catch (err) {
         // Only the history table missing turns the check (and recordOnce) off; a radacct problem is the caller's.
