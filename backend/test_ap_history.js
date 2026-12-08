@@ -37,7 +37,7 @@ const uap = (id, ip, mac) => ({ id, name: `LR-${id}`, controller: 'udm', control
 const A = uap('A', '10.0.0.1', 'D0-21-F9-6A-00-01');
 const C = uap('C', '10.0.0.3', 'D0-21-F9-6A-00-21');
 const snapshot = {
-    enabled: true, aps: [A, C], controllers: [{ key: 'udm', clientsOk: true, updatedAt: new Date() }], ipIndex: new Map(),
+    enabled: true, aps: [A, C], controllers: [{ key: 'udm', ok: true, clientsOk: true, updatedAt: new Date() }], ipIndex: new Map(),
     radiusMismatch: [{ controller: 'UDM Pro', profile: 'wifiradius' }],
     clientsByMac: new Map([['AA-AA-AA-AA-AA-0C', { ap: C }], ['AA-AA-AA-AA-AA-0A', { ap: A }]]),
 };
@@ -91,11 +91,30 @@ const accountingText = /세션 기록\(accounting\)이 없습니다/;
         await accountingGaps(Date.now() + 6 * 60 * 1000);
         assert.strictEqual(acctSql.length, 2);
 
-        // Controller with unknown clients (clientsOk: false) -> its APs are skipped, not flagged
-        snapshot.controllers[0].clientsOk = false;
-        assert.deepStrictEqual(await accountingGaps(Date.now() + 12 * 60 * 1000), []);
-        snapshot.controllers[0].clientsOk = true;
-        assert.deepStrictEqual((await accountingGaps(Date.now() + 20 * 60 * 1000)).map(g => g.name), ['LR-C']);
+        // Per-controller filtering: refresh failed (!ok) or clients unknown (!clientsOk) skips only that controller
+        const c1Ap = { ...uap('C1', '10.0.1.1', 'D0-21-F9-6A-01-01'), controller: 'udm', controllerLabel: 'UDM Pro' };
+        const c2Ap = { ...uap('C2', '10.0.2.1', 'D0-21-F9-6A-02-01'), controller: 'os-server', controllerLabel: 'UniFi OS Server' };
+        const twoCtrl = {
+            enabled: true, aps: [c1Ap, c2Ap], ipIndex: new Map(), radiusMismatch: [], clientsByMac: new Map(),
+            controllers: [
+                { key: 'udm', ok: false, clientsOk: true, updatedAt: new Date() },
+                { key: 'os-server', ok: true, clientsOk: true, updatedAt: new Date() },
+            ],
+        };
+        unifi.getSnapshot = async () => twoCtrl;
+        fakeDb.query = async (sql) => /ap_metrics_history/.test(sql)
+            ? [[{ ap_id: 'C1', clients: 3 }, { ap_id: 'C2', clients: 5 }]]
+            : [[]];
+        // Controller 1 ok: false, clientsOk: true -> skipped; Controller 2 normal -> flagged
+        assert.deepStrictEqual((await accountingGaps(Date.now() + 12 * 60 * 1000)).map(g => g.name), ['LR-C2']);
+        // Controller 1 ok: true, clientsOk: false -> skipped; Controller 2 normal -> flagged
+        twoCtrl.controllers[0] = { key: 'udm', ok: true, clientsOk: false, updatedAt: new Date() };
+        assert.deepStrictEqual((await accountingGaps(Date.now() + 18 * 60 * 1000)).map(g => g.name), ['LR-C2']);
+        // Both normal -> both flagged
+        twoCtrl.controllers[0] = { key: 'udm', ok: true, clientsOk: true, updatedAt: new Date() };
+        assert.deepStrictEqual((await accountingGaps(Date.now() + 24 * 60 * 1000)).map(g => g.name), ['LR-C1', 'LR-C2']);
+        unifi.getSnapshot = async () => snapshot;
+        fakeDb.query = okQuery;
 
         // radacct missing -> error to the caller, the check (and history recording) stays on
         const noTable = (t) => Object.assign(new Error(`Table 'radius.${t}' doesn't exist`), { code: 'ER_NO_SUCH_TABLE', sqlMessage: `Table 'radius.${t}' doesn't exist` });

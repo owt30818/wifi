@@ -27,6 +27,7 @@ const Dashboard = () => {
     const maxCount = Math.max(1, ...aps.map(a => a.count));
     const radiusOk = radius === 'active';
     const downControllers = unifi.controllers.filter(c => !c.ok);
+    const noClientControllers = unifi.controllers.filter(c => c.ok && !c.clientsOk);
     const apIssues = [...unifi.not_online, ...(unifi.recent_reboots || [])];
     const hhmm = (t) => (t ? new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '없음');
 
@@ -65,6 +66,12 @@ const Dashboard = () => {
                     {' '}최근 6시간 접속자가 있었지만 RADIUS 세션 기록(radacct)이 없습니다. 운영 가이드의 &apos;accounting 누락&apos;을 확인하세요.
                 </div>
             )}
+
+            {noClientControllers.map(c => (
+                <div key={`${c.key}-no-clients`} className="alert-box alert-info dashboard-alert">
+                    <b>{c.label}</b>: 접속 기기 목록을 읽지 못해 세션 기록 누락 점검을 건너뛰는 중입니다.
+                </div>
+            ))}
 
             {apIssues.length > 0 && (
                 <section className="glass-panel dashboard-alert alert-panel">

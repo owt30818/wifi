@@ -103,7 +103,7 @@ const query = async (apId, range) => {
 // APs with clients but no accounting lately (see diagnose.findAcctGaps). Cached 5 minutes per worker.
 // One range on the acctstoptime index: sessions stopped in the window plus every open one (stale ones included;
 // findAcctGaps keeps an old open session only while UniFi still sees that device on the same AP).
-// Controllers whose client list is unknown (clientsOk=false) are skipped so old open sessions aren't misjudged.
+// Controllers whose refresh failed (!ok) or client list is unknown (!clientsOk) are skipped so stale clients aren't misjudged.
 const ACCT_CACHE_MS = 5 * 60 * 1000;
 let acctCache = { at: 0, data: [] };
 const accountingGaps = async (now = Date.now()) => {
@@ -119,7 +119,7 @@ const accountingGaps = async (now = Date.now()) => {
                       FROM radacct WHERE acctstoptime IS NULL OR acctstoptime >= NOW() - INTERVAL ? HOUR`, [hours, hours]),
             unifi.getSnapshot(),
         ]);
-        const withClients = new Set(controllers.filter(c => c.clientsOk).map(c => c.key));
+        const withClients = new Set(controllers.filter(c => c.ok && c.clientsOk).map(c => c.key));
         const connected = new Map([...clientsByMac].map(([mac, c]) => [mac, c.ap]));
         acctCache = { at: now, data: findAcctGaps(busy, acct, aps.filter(ap => withClients.has(ap.controller)), connected) };
         return acctCache.data;
