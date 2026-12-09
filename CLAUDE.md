@@ -84,7 +84,7 @@ All routes follow a RESTful pattern and are mounted under `/api`:
 
 - `/api/auth` - Authentication (login, register, role-based)
 - `/api/devices` - Device management (CRUD, bulk operations, MAC address validation)
-- `/api/dashboard` - Statistics with 30-second caching; `/api/dashboard/unifi` returns UniFi controller status, non-ONLINE APs, RADIUS profiles whose acct secret differs from auth (`radius_mismatch`, names only) and APs with accounting-SSID clients but no radacct in 6h (`acct_missing`, `apHistory.accountingGaps`)
+- `/api/dashboard` - Statistics with 30-second caching; `/api/dashboard/unifi` returns UniFi controller status, non-ONLINE APs, RADIUS profiles whose acct secret differs from auth (`radius_mismatch`, names only) and APs with accounting-SSID clients but no radacct inserted in 6h (`acct_missing`, `apHistory.accountingGaps`; "inserted" is by radacctid since AP clocks can be wrong) and NAS whose fresh rows are dated 1+ day back (`acct_clock_skew`, `apHistory.clockSkew`)
 - `/api/users` - Portal user management
 - `/api/access-points` - AP status and client counts (enriched with UniFi state/model/firmware when configured)
 - `/api/invitations` - Signup invitation codes

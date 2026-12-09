@@ -6,7 +6,7 @@
  */
 
 // ponytail: fixed thresholds, same values as the AP page WARN constants; move to settings if operators tune them
-const LIMITS = { retriesPct: 15, cpuPct: 80, memPct: 90, rebootSec: 3600, rejectWindowMs: 24 * 3600 * 1000, staleSessionMs: 24 * 3600 * 1000, acctWindowHours: 6 };
+const LIMITS = { retriesPct: 15, cpuPct: 80, memPct: 90, rebootSec: 3600, rejectWindowMs: 24 * 3600 * 1000, staleSessionMs: 24 * 3600 * 1000, acctWindowHours: 6, clockSkewDays: 1 };
 const { normalizeMac, macPlus } = require('./unifi');
 
 const hhmm = (t) => new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' });
@@ -137,4 +137,25 @@ const findAcctGaps = (busy, acct, aps, connected = new Map()) => {
         .map(({ b, ap }) => ({ id: ap.id, name: ap.name, controller: ap.controllerLabel, ip: ap.ip, clients: Number(b.clients) }));
 };
 
-module.exports = { diagnose, findAcctGaps, LIMITS };
+/**
+ * NAS whose fresh radacct rows (inserted in the window) carry timestamps days in the past: the AP clock is off
+ * (no NTP), FreeRADIUS stores its Event-Timestamp, so time-based queries and cleanup_db.js miss those rows.
+ * @param acct  same rows as findAcctGaps plus age_h = hours from the row's latest timestamp to server NOW()
+ * @param aps   current UniFi APs, only for the name
+ * The newest row per NAS decides, so a NAS stops showing as soon as one correctly dated row arrives.
+ */
+const findClockSkew = (acct, aps) => {
+    const minAge = new Map();
+    for (const r of acct) {
+        const age = Number(r.age_h);
+        if (!Number(r.recent) || r.age_h == null || !Number.isFinite(age)) continue;
+        minAge.set(r.nasipaddress, Math.min(age, minAge.get(r.nasipaddress) ?? Infinity));
+    }
+    const byIp = new Map(aps.filter(ap => ap.ip).map(ap => [ap.ip, ap]));
+    return [...minAge]
+        .filter(([, h]) => h >= LIMITS.clockSkewDays * 24)
+        .map(([ip, h]) => ({ ip, name: byIp.get(ip)?.name || ip, controller: byIp.get(ip)?.controllerLabel || null, days: Math.floor(h / 24) }))
+        .sort((a, b) => b.days - a.days);
+};
+
+module.exports = { diagnose, findAcctGaps, findClockSkew, LIMITS };

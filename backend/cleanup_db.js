@@ -12,12 +12,24 @@ async function cleanup() {
         // Format date for MySQL: YYYY-MM-DD HH:mm:ss
         const formattedDate = thresholdDate.toISOString().slice(0, 19).replace('T', ' ');
 
-        console.log(`Deleting records older than: ${formattedDate}`);
+        // acctstarttime is the AP's clock (Event-Timestamp); an AP without NTP wrote fresh rows dated months back
+        // and they were deleted the same night (2026-12-09). radacctid grows in insert order, so keep every row
+        // inserted after the first one dated inside the retention window. No such row -> delete nothing.
+        const [[{ keepFromId }]] = await db.query(
+            'SELECT MIN(radacctid) AS keepFromId FROM radacct WHERE acctstarttime >= ?',
+            [formattedDate]
+        );
+        if (keepFromId == null) {
+            console.log('No radacct row dated inside the retention window; nothing deleted.');
+            process.exit(0);
+        }
+
+        console.log(`Deleting records older than: ${formattedDate} and radacctid < ${keepFromId}`);
 
         // 1. Delete from radacct
         const [result] = await db.execute(
-            'DELETE FROM radacct WHERE acctstarttime < ?',
-            [formattedDate]
+            'DELETE FROM radacct WHERE acctstarttime < ? AND radacctid < ?',
+            [formattedDate, keepFromId]
         );
 
         console.log(`Cleanup completed successfully. Records deleted: ${result.affectedRows}`);

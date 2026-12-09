@@ -76,9 +76,12 @@ const accountingText = /세션 기록\(accounting\)이 없습니다/;
         r = await call(dashboard, '/unifi');
         assert.deepStrictEqual(r.body.acct_missing.map(g => [g.name, g.clients]), [['LR-C', 4]]);
         const oneLine = acctSql[0].sql.replace(/\s+/g, ' ');
-        assert.match(oneLine, /WHERE acctstoptime IS NULL OR acctstoptime >= NOW\(\) - INTERVAL \? HOUR$/);
-        assert.match(oneLine, /\(acctstoptime IS NOT NULL OR acctstarttime >= NOW\(\) - INTERVAL \? HOUR\) AS recent/);
+        // radacctid baseline (first id dated in the window) so rows from an AP with a wrong clock still count
+        assert.match(oneLine, /\(SELECT MIN\(radacctid\) AS id FROM radacct WHERE acctstarttime >= NOW\(\) - INTERVAL \? HOUR\) b/);
+        assert.match(oneLine, /WHERE r.acctstoptime IS NULL OR r.acctstoptime >= NOW\(\) - INTERVAL \? HOUR OR r.radacctid >= b.id$/);
+        assert.match(oneLine, /\(r.acctstoptime IS NOT NULL OR r.radacctid >= b.id\) AS recent/);
         assert.match(oneLine, /callingstationid AS mac/);
+        assert.deepStrictEqual(r.body.acct_clock_skew, []);
         assert.deepStrictEqual(acctSql[0].params, [6, 6]);
         // Troubleshoot: device on C gets the note, device on A does not
         r = await call(troubleshoot, '/device/:mac', { mac: 'AA-AA-AA-AA-AA-0C' });
@@ -160,10 +163,21 @@ const accountingText = /세션 기록\(accounting\)이 없습니다/;
         unifi.getSnapshot = async () => snapshot;
         fakeDb.query = okQuery;
 
+        // Clock skew: fresh rows from a NAS dated >= 1 day back, shown with the AP name; one fresh correct row clears it
+        fakeDb.query = async (sql) => {
+            if (/ap_metrics_history/.test(sql)) return [[]];
+            if (/SUBSTRING_INDEX/.test(sql)) return [[]];
+            return [[{ nasipaddress: '10.0.0.3', recent: 1, age_h: 1920 }, { nasipaddress: '10.0.0.3', recent: 1, age_h: 1050 },
+                     { nasipaddress: '10.0.0.1', recent: 0, age_h: 3000 }, { nasipaddress: '10.9.9.9', recent: 1, age_h: 30 }]];
+        };
+        assert.deepStrictEqual((await apHistory.clockSkew(Date.now() + 76 * 60 * 1000)).map(s => [s.name, s.days]), [['LR-C', 43], ['10.9.9.9', 1]]);
+        fakeDb.query = okQuery;
+
+
         // History table missing -> [] and the check stops querying
         let queries = 0;
         fakeDb.query = async () => { queries++; throw noTable('ap_metrics_history'); };
-        assert.deepStrictEqual(await accountingGaps(Date.now() + 70 * 60 * 1000), []);
+        assert.deepStrictEqual(await accountingGaps(Date.now() + 82 * 60 * 1000), []);
         assert.deepStrictEqual(await accountingGaps(Date.now() + 2 * 60 * 60 * 1000), []);
         assert.strictEqual(queries, 3); // all three parallel queries of the first call, none after
     } finally {

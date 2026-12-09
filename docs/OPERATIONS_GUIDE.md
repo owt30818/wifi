@@ -224,18 +224,27 @@ mysql -u radius -p -e "SELECT 1;"
 
 ### RADIUS 세션 기록(accounting) 누락
 
-인증(Access-Request)은 되는데 세션 기록(Accounting-Request)이 버려져 `radacct` 가 비는 장애입니다.
-접속은 정상이라 사용자는 모르고, 포털의 접속자 현황·AP별 접속자·트러블슈팅의 RADIUS 세션만 비어 보입니다.
+인증(Access-Request)은 되는데 `radacct` 에 세션 기록이 안 보이는 장애입니다. 원인은 두 가지였습니다.
+1. **accounting secret 불일치**: Accounting-Request 가 FreeRADIUS 에서 버려져 행 자체가 안 생김.
+2. **AP 시계 오차(NTP 미동기화)**: 행은 계속 생기지만, FreeRADIUS 가 AP 가 보낸 Event-Timestamp 로
+   `acctstarttime`·`acctupdatetime`·`acctstoptime` 을 채우기 때문에 몇 달 전 날짜로 저장됨.
+   시간 조건 조회(최근 N시간)에서 빠져 "기록 없음"처럼 보이고, 예전 `cleanup_db.js`(`acctstarttime` 7일 기준)가 갓 들어온 행을 지웠음.
+
+접속은 정상이라 사용자는 모르고, 포털의 접속자 현황·AP별 접속자·트러블슈팅의 RADIUS 세션만 비거나 이상하게 보입니다.
 
 **증상**
 - 대시보드에 "RADIUS 프로필 … 인증 secret과 accounting secret이 다릅니다" 또는 "세션 기록 누락 의심 AP N대" 경고
   (UniFi 상 ONLINE 이고 최근 6시간 접속자가 있는데 `radacct` 에 그 AP 의 NAS IP·BSSID 기록이 없음)
-  - `radacct` 기록 = 최근 6시간 안에 시작·종료된 세션, 또는 아직 열려 있고 그 기기가 UniFi 상 지금도 같은 AP 에 접속 중인 세션.
+  - "최근 6시간" 은 AP 시각이 아니라 삽입 순서(`radacctid`)로 봅니다: 시각이 6시간 안인 첫 행의 `radacctid` 이후에 들어온 행은
+    날짜가 틀려도 기록으로 칩니다. 그래서 시계만 틀린 AP 는 "누락"이 아니라 아래 "AP 시계 오차"로 나옵니다.
+  - `radacct` 기록 = 최근 6시간 안에 들어왔거나 종료된 세션, 또는 아직 열려 있고 그 기기가 UniFi 상 지금도 같은 AP 에 접속 중인 세션.
     이 서버는 interim update 가 꺼져 있어 며칠째 붙어 있는 기기는 시작 기록뿐이므로, 같은 AP 에 접속 중이면 기간과 상관없이 기록으로 칩니다.
     이미 떠나거나 다른 AP 로 이동한 기기의 열린 세션(Acct-Stop 유실, 몇 달 된 것도 있음)은 치지 않습니다.
   - 그래서 accounting 이 막 끊긴 직후에는, 그 전부터 붙어 있던 기기가 떠나거나 다른 AP 로 이동할 때까지 그 AP 경고가 늦게 뜰 수 있습니다.
   - 컨트롤러 갱신에 실패했거나 UniFi 접속 기기 목록을 읽지 못할 때는 해당 컨트롤러의 AP 를 누락 판정에서 제외하며, 어느 컨트롤러가 제외되었는지 대시보드에 표시됩니다.
   - 지금 accounting 기록(`radacct`)이 있는 SSID 에 접속 중인 기기가 있는 AP 만 판정 대상이며, 비-RADIUS SSID 나 RADIUS MAC 인증만 켜고 accounting 이 없는 SSID(`pop`) 기기는 무시됩니다.
+- 대시보드에 "AP 시계 오차 N대: <AP> (<일>일)" 경고: 최근 6시간 안에 들어온 그 NAS 의 행 중 가장 새 시각이
+  서버 시각보다 1일 이상 과거 (일수 = 대략적인 AP 시계 오차). 시각이 맞는 행이 1건이라도 들어오면 최대 5분 내 사라짐
 - 트러블슈팅 결과에 "최근 6시간 접속자가 있었지만 RADIUS 세션 기록(accounting)이 없습니다"
 - 접속자 현황에 특정 컨트롤러의 AP 가 아예 나오지 않음
 
@@ -245,31 +254,44 @@ mysql -u radius -p -e "SELECT 1;"
 sudo grep "invalid Request Authenticator" /var/log/freeradius/radius.log | tail -5
 sudo grep -c "invalid Request Authenticator" /var/log/freeradius/radius.log
 
-# 2. AP(NAS IP)별 마지막 accounting 기록. 멈춘 AP 는 마지막 시각이 오래 전
+# 2. AP(NAS IP)별 마지막으로 들어온 행(radacctid 최대)과 그 시각. 시각 조건으로 거르지 말 것 (AP 시계가 틀리면 빠짐)
+#    last_id 가 다른 AP 들과 비슷하게 크면 기록은 들어오는 중. 그런데 last_time 이 며칠 이상 과거면 AP 시계 오차
 mysql -u radius -p radius -e "
-SELECT nasipaddress, LEFT(calledstationid, 17) AS bssid, MAX(acctupdatetime) AS last_update, COUNT(*) AS n
-FROM radacct WHERE acctstarttime > NOW() - INTERVAL 30 DAY
-GROUP BY 1, 2 ORDER BY last_update;"
+SELECT r.nasipaddress, r.radacctid AS last_id, COALESCE(r.acctstoptime, r.acctupdatetime, r.acctstarttime) AS last_time
+FROM radacct r JOIN (SELECT nasipaddress, MAX(radacctid) AS id FROM radacct GROUP BY nasipaddress) m ON m.id = r.radacctid
+ORDER BY last_id;"
 
 # 3. 같은 기간 해당 AP 의 인증은 정상인지 (Access-Accept 가 계속 쌓이면 accounting 만의 문제)
 mysql -u radius -p radius -e "SELECT reply, COUNT(*), MAX(authdate) FROM radpostauth WHERE authdate > NOW() - INTERVAL 1 HOUR GROUP BY reply;"
+
+# 4. 패킷이 실제로 오가는지 (AP IP 로 좁혀서). Accounting-Request/Response 가 보이면 secret 은 맞고 기록도 되는 중
+sudo tcpdump -ni any udp port 1813 and host <AP IP> -c 20 -vv | grep -E "Accounting-(Request|Response)|Event-Timestamp"
 ```
 
 포털은 UniFi classic API(`/proxy/network/api/s/<site>/rest/radiusprofile`, 읽기 전용)로 프로필의
 인증 서버와 같은 IP 의 accounting 서버 secret 이 다른지만 비교하며, secret 값은 저장·응답·로그에 남기지 않습니다.
 
-**해결**
+**해결 (secret 불일치)**
 - UDM: Settings > Profiles > RADIUS > `wifiradius` 에서 Accounting 서버의 Shared Secret 을
   Authentication 서버 secret 과 같게 저장 (FreeRADIUS `clients.conf` 의 해당 client secret 과 같아야 함)
 - 저장 후 몇 분 안에 `radacct` 에 해당 AP 의 새 행이 생기고, 로그의 `invalid Request Authenticator` 가 멈추는지 확인
 - FreeRADIUS·포털 재시작은 필요 없습니다. 프로필 경고는 최대 1분 뒤 사라집니다. 누락 AP 경고는 해당 AP 에서 새 accounting 이 1건 이상 들어온 뒤 최대 5분(캐시 주기) 내 사라지며, 최근 6시간 내 접속자가 있었지만 설정 수정 뒤 accounting 이 아직 오지 않은 AP 는 최대 6시간까지 계속 표시됩니다.
 
+**해결 (AP 시계 오차)**
+- UniFi 컨트롤러의 NTP 서버를 이 서버(RADIUS 서버)의 내부 chrony 로 지정. AP 는 컨트롤러 설정을 따라 NTP 를 맞춥니다.
+- 이 서버 chrony 는 `/etc/chrony` 의 `allow` 로 AP 대역만 허용: `192.168.100.0/22`(UDM AP), `11.166.192.0/20`(UniFi OS Server AP), `10.161.48.0/23`.
+  `local stratum 10` 이라 외부 NTP 가 끊겨도 응답합니다. 새 AP 대역이 생기면 `allow` 추가 후 `sudo systemctl restart chrony`.
+- 맞춰진 AP 는 다음 세션부터 오늘 날짜로 기록되고, 대시보드 시계 오차 경고는 최대 5분 내 사라집니다. 이미 저장된 과거 날짜 행은 고치지 않습니다.
+- `cleanup_db.js` 는 `acctstarttime < 7일 전` 이면서 `radacctid` 가 "시각이 7일 안인 첫 행"보다 작은 행만 지웁니다.
+  시계 틀린 AP 의 행도 들어온 지 7일이 지나야 지워지며, 시각이 7일 안인 행이 하나도 없으면 아무것도 지우지 않습니다.
+
 **장애 기록**
 
 | 날짜 | 내용 |
 |------|------|
-| 2026-12-02 13:11 ~ | UDM `wifiradius` 프로필(SSID YS-Auth-WIFI-2025)의 accounting secret 이 인증 secret 과 달라 UDM AP 전체의 Accounting-Request 가 하루 3~5만 건 버려짐. `radacct` 에는 UniFi OS Server 의 LR-02·LR-03·LR-27 만 기록. 2026-12-08 발견, 설정 수정은 별도 결정 대기 |
-| 2026-08-29 ~ | **미해결:** U6 LR-01 (UniFi OS Server) 은 `radacct` 기록이 없고 FreeRADIUS 로그에도 패킷 자체가 없음. 같은 컨트롤러의 LR-02·03·27 은 정상이고 그 프로필(WIFI-RADIUS)의 secret 도 일치. AP → RADIUS 서버(1813/udp) 경로나 AP 쪽 설정 추정, 원인 미확인 |
+| 2026-12-02 13:11 ~ 12-08 | **1차 원인:** UDM `wifiradius` 프로필(SSID YS-Auth-WIFI-2025)의 accounting secret 이 인증 secret 과 달라 UDM AP 전체의 Accounting-Request 가 하루 3~5만 건 버려짐 (`invalid Request Authenticator`). 2026-12-08 발견, 같은 날 secret 수정 |
+| 2026-12-08 ~ 12-09 | **2차, 실제로는 시계 오차:** secret 수정 뒤에도 UDM AP 대부분과 U6 LR-01(UniFi OS Server)이 "기록 없음"으로 보였으나, tcpdump 로 Accounting-Request/Response 정상 확인. AP 시계가 2026-08~10월로 43~124일 늦어 행이 과거 날짜로 저장된 것 (예: 192.168.100.33 radacctid 3566416 은 12-09 삽입, `acctstarttime` 2026-09-20). 시간 조건 조회에서 빠졌고, 12-09 03:00 `cleanup_db.js` 가 갓 들어온 행 3,802건을 삭제. 이전에 LR-01 "2026-08-29 부터 기록 없음·패킷 없음"으로 적었던 것도 같은 시계 오차였음 |
+| 2026-12-09 11:3x | 컨트롤러 NTP 를 내부 chrony 로 변경. LR_15(192.168.100.35)부터 오늘 날짜로 기록 시작. `cleanup_db.js` 를 삽입 순서(`radacctid`) 기준 보존으로, 누락 판정을 삽입 순서 기준으로 변경하고 AP 시계 오차 경고 추가 |
 
 ### 데이터베이스 연결 오류
 
