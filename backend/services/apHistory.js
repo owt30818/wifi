@@ -9,7 +9,7 @@
  */
 const db = require('../db');
 const unifi = require('./unifi');
-const { findAcctGaps, LIMITS } = require('./diagnose');
+const { findAcctGaps, findClockSkew, LIMITS } = require('./diagnose');
 
 const BUCKET_MS = 5 * 60 * 1000;
 const RETENTION_DAYS = 30;
@@ -101,8 +101,12 @@ const query = async (apId, range) => {
 };
 
 // APs with clients but no accounting lately (see diagnose.findAcctGaps). Cached 5 minutes per worker.
-// One range on the acctstoptime index: sessions stopped in the window plus every open one (stale ones included;
+// radacct read: rows inserted in the window, sessions stopped in it, plus every open one (stale ones included;
 // findAcctGaps keeps an old open session only while UniFi still sees that device on the same AP).
+// "Inserted in the window" = radacctid >= the first id whose acctstarttime is in the window: AP timestamps (Event-Timestamp)
+// can be months off when the AP has no NTP (2026-12), but radacctid grows in server insert order.
+// ponytail: the baseline needs one correctly dated row in the window; with none it falls back to the time-only check.
+// Same rows give the AP clock skew check (findClockSkew).
 // Controllers whose refresh failed (!ok) or client list is unknown (!clientsOk) are skipped so stale clients aren't misjudged.
 // Only APs with a currently connected client on an SSID seen in radacct (or with unknown ssid, so a stat/sta failure
 // does not hide real gaps) are checked; non-accounting SSIDs (e.g. PSK, or MAC-auth-only SSIDs like pop) are ignored.
@@ -110,7 +114,7 @@ const query = async (apId, range) => {
 // ponytail: an SSID that never produced accounting in 30 days is ignored, so a brand-new RADIUS SSID is not checked until its first accounting row.
 const ACCT_CACHE_MS = 5 * 60 * 1000;
 const ACCT_SSID_DAYS = 30;
-let acctCache = { at: 0, data: [] };
+let acctCache = { at: 0, data: [], skew: [] };
 const accountingGaps = async (now = Date.now()) => {
     if (tableMissing) return [];
     if (now - acctCache.at < ACCT_CACHE_MS) return acctCache.data;
@@ -119,9 +123,11 @@ const accountingGaps = async (now = Date.now()) => {
         const [[busy], [acct], [ssidRows], { aps, controllers, clientsByMac }] = await Promise.all([
             db.query(`SELECT ap_id, MAX(clients) AS clients FROM ap_metrics_history
                       WHERE bucket >= NOW() - INTERVAL ? HOUR AND state = 'ONLINE' AND clients > 0 GROUP BY ap_id`, [hours]),
-            db.query(`SELECT nasipaddress, LEFT(calledstationid, 17) AS bssid, callingstationid AS mac,
-                             (acctstoptime IS NOT NULL OR acctstarttime >= NOW() - INTERVAL ? HOUR) AS recent
-                      FROM radacct WHERE acctstoptime IS NULL OR acctstoptime >= NOW() - INTERVAL ? HOUR`, [hours, hours]),
+            db.query(`SELECT r.nasipaddress, LEFT(r.calledstationid, 17) AS bssid, r.callingstationid AS mac,
+                             (r.acctstoptime IS NOT NULL OR r.radacctid >= b.id) AS recent,
+                             TIMESTAMPDIFF(HOUR, COALESCE(r.acctstoptime, r.acctupdatetime, r.acctstarttime), NOW()) AS age_h
+                      FROM radacct r, (SELECT MIN(radacctid) AS id FROM radacct WHERE acctstarttime >= NOW() - INTERVAL ? HOUR) b
+                      WHERE r.acctstoptime IS NULL OR r.acctstoptime >= NOW() - INTERVAL ? HOUR OR r.radacctid >= b.id`, [hours, hours]),
             db.query(`SELECT DISTINCT SUBSTRING_INDEX(calledstationid, ':', -1) AS ssid
                       FROM radacct WHERE acctstarttime >= NOW() - INTERVAL ? DAY`, [ACCT_SSID_DAYS]),
             unifi.getSnapshot(),
@@ -136,7 +142,7 @@ const accountingGaps = async (now = Date.now()) => {
         }
         const connected = new Map([...clientsByMac].map(([mac, c]) => [mac, c.ap]));
         const candidateAps = aps.filter(ap => withClients.has(ap.controller) && candidateApIds.has(ap.id));
-        acctCache = { at: now, data: findAcctGaps(busy, acct, candidateAps, connected) };
+        acctCache = { at: now, data: findAcctGaps(busy, acct, candidateAps, connected), skew: findClockSkew(acct, aps) };
         return acctCache.data;
     } catch (err) {
         // Only the history table missing turns the check (and recordOnce) off; a radacct problem is the caller's.
@@ -147,4 +153,7 @@ const accountingGaps = async (now = Date.now()) => {
     }
 };
 
-module.exports = { start, recordOnce, query, rowsFor, bucketOf, RANGES, accountingGaps };
+// NAS writing radacct with a wrong clock (see diagnose.findClockSkew); same query and cache as accountingGaps.
+const clockSkew = async (now = Date.now()) => { await accountingGaps(now); return acctCache.skew; };
+
+module.exports = { start, recordOnce, query, rowsFor, bucketOf, RANGES, accountingGaps, clockSkew };

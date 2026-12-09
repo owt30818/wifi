@@ -67,6 +67,13 @@ const Dashboard = () => {
                 </div>
             )}
 
+            {(unifi.acct_clock_skew || []).length > 0 && (
+                <div className="alert-box alert-warning dashboard-alert">
+                    <b>AP 시계 오차 {unifi.acct_clock_skew.length}대</b>: {unifi.acct_clock_skew.map(a => `${a.name} (${a.days}일)`).join(', ')}.
+                    {' '}최근 들어온 세션 기록의 시각이 과거 날짜라 접속 기록 조회·정리에서 빠질 수 있습니다. AP/컨트롤러의 NTP 설정을 확인하세요 (운영 가이드 &apos;accounting 누락&apos;).
+                </div>
+            )}
+
             {noClientControllers.map(c => (
                 <div key={`${c.key}-no-clients`} className="alert-box alert-info dashboard-alert">
                     <b>{c.label}</b>: 접속 기기 목록을 읽지 못해 세션 기록 누락 점검을 건너뛰는 중입니다.

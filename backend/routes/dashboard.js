@@ -94,8 +94,9 @@ router.get('/unifi', verifyToken, isAdmin, async (req, res) => {
             .map(brief);
         // RADIUS accounting lost: profile secret mismatch (cause) and APs with clients but no radacct (effect).
         const acctMissing = enabled ? await apHistory.accountingGaps().catch(err => { console.error('[AcctCheck]', err.message); return []; }) : [];
+        const clockSkew = enabled ? await apHistory.clockSkew().catch(() => []) : [];
         res.json({ enabled, controllers, ap_total: aps.length, not_online: notOnline, recent_reboots: recentReboots,
-            radius_mismatch: radiusMismatch, acct_missing: acctMissing });
+            radius_mismatch: radiusMismatch, acct_missing: acctMissing, acct_clock_skew: clockSkew });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'UniFi status error' });
