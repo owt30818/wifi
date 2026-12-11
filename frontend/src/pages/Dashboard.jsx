@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
 import ApState from '../components/ApState';
+import PixelIcon from '../components/PixelIcon';
 import { formatDuration } from '../utils/format';
 
 const Dashboard = () => {
@@ -36,14 +37,18 @@ const Dashboard = () => {
             <h1>대시보드</h1>
 
             <div className="glass-panel kpi-strip">
-                <Link to="/online-users"><b>{stats.online_users}</b>명 접속 중</Link>
-                <span><b>{aps.length}</b>대 AP 활성</span>
-                <Link to="/devices"><b>{stats.total_devices}</b>대 등록</Link>
-                <span className={stats.blocked_devices > 0 ? 'text-danger' : undefined}><b>{stats.blocked_devices}</b>대 차단</span>
-                <span>FreeRADIUS <b className={radiusOk ? 'text-success' : 'text-danger'}>{radiusOk ? '정상' : '중지됨'}</b></span>
+                <Link to="/online-users" className="kpi-item"><PixelIcon name="user" /><span><b>{stats.online_users}</b>명 접속 중</span></Link>
+                <span className="kpi-item"><PixelIcon name="wifi" /><span><b>{aps.length}</b>대 AP 활성</span></span>
+                <Link to="/devices" className="kpi-item"><PixelIcon name="device" /><span><b>{stats.total_devices}</b>대 등록</span></Link>
+                <span className={`kpi-item${stats.blocked_devices > 0 ? ' text-danger' : ''}`}><PixelIcon name="block" /><span><b>{stats.blocked_devices}</b>대 차단</span></span>
+                <span className="kpi-item">
+                    <PixelIcon name="led" className={radiusOk ? 'text-success' : 'text-danger pixel-blink'} />
+                    <span>FreeRADIUS <b className={radiusOk ? 'text-success' : 'text-danger'}>{radiusOk ? '정상' : '중지됨'}</b></span>
+                </span>
                 {unifi.controllers.some(c => c.updatedAt) && (
-                    <Link to="/access-points" className={apIssues.length > 0 ? 'text-danger' : undefined}>
-                        <b>{apIssues.length}</b>대 AP 이상
+                    <Link to="/access-points" className={`kpi-item${apIssues.length > 0 ? ' text-danger' : ''}`}>
+                        <PixelIcon name="alert" className={apIssues.length > 0 ? 'pixel-blink' : undefined} />
+                        <span><b>{apIssues.length}</b>대 AP 이상</span>
                     </Link>
                 )}
             </div>

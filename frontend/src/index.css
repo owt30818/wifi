@@ -386,6 +386,35 @@ h1, h2, h3 {
   background: var(--surface-subtle);
 }
 
+.kpi-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pixel-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  opacity: 0.9;
+}
+
+.pixel-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+@keyframes pixel-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+.pixel-blink {
+  animation: pixel-blink 1.4s steps(2, end) infinite;
+}
+
 .kpi-strip .text-success, .text-success { color: var(--success-text); }
 .kpi-strip .text-danger, .text-danger { color: var(--danger-text); }
 .text-warning { color: var(--warning-text); }
@@ -536,9 +565,12 @@ h1, h2, h3 {
 }
 
 .ratio-bar {
-  height: 6px;
-  border-radius: 2px;
-  background: var(--accent-border);
+  height: 8px;
+  background: repeating-linear-gradient(
+    to right,
+    var(--accent-color) 0 6px,
+    transparent 6px 8px
+  );
 }
 
 /* Table Styles */
@@ -576,6 +608,12 @@ h1, h2, h3 {
   font-size: 12px;
   font-weight: 500;
   display: inline-block;
+}
+
+.status-badge-pixel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .status-allowed {
