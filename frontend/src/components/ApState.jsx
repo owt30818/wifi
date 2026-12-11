@@ -7,8 +7,14 @@ const LABELS = {
 
 const ApState = ({ state }) => {
     if (!state) return <span className="text-muted">-</span>;
-    const cls = state === 'ONLINE' ? 'status-allowed' : state === 'OFFLINE' ? 'status-blocked' : 'tag-warning';
-    return <span className={`status-badge ${cls}`}>{LABELS[state] || state}</span>;
+    const isOnline = state === 'ONLINE';
+    const cls = isOnline ? 'status-allowed' : state === 'OFFLINE' ? 'status-blocked' : 'tag-warning';
+    return (
+        <span className={`status-badge status-badge-pixel ${cls}`}>
+            <span className={`pixel-dot${isOnline ? '' : ' pixel-blink'}`} aria-hidden="true" />
+            {LABELS[state] || state}
+        </span>
+    );
 };
 
 export default ApState;
